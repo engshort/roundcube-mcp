@@ -27,12 +27,14 @@ Stages are cumulative. At stage 3, existing `mail.drafts` grants also gain forwa
 
 ## Connect a client
 
-After [installing the plugins](docs/installation.md), enroll in two-factor authentication and sign in again. Copy the HTTPS endpoint from Roundcube settings. For example, to start with read-only access in Codex, replace the example hostname and run
+After [installing the plugins](docs/installation.md), enroll in two-factor authentication and sign in again. Copy the HTTPS endpoint from Roundcube settings. For Codex, replace the example hostname and run
 
 ```sh
 codex mcp add mcpcube --url https://webmail.example.test/mcp/abeon
-codex mcp login mcpcube --scopes mail.read
+codex mcp login mcpcube
 ```
+
+Leave the OAuth scopes field blank to choose from all enabled permissions in Roundcube. Only `mail.read` is preselected. If the client requests specific scopes, Roundcube shows only those permissions. For example, `codex mcp login mcpcube --scopes mail.read` limits the connection to reading mail.
 
 Complete the OAuth flow in your browser. Try asking *Which unread messages did I receive this week? Group them by sender.* Reconnect to grant new scopes. Revoke a connection in Roundcube settings when you no longer need it.
 

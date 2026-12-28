@@ -100,7 +100,8 @@ final class mcpcube_oauth
 
         $requested = preg_split('/\s+/', trim((string) ($_GET['scope'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $available = mcpcube_scopes::available();
-        if ($requested === []) $requested = ['mail.read'];
+        // With no scope parameter, offer every enabled choice. Only consent grants extras.
+        if ($requested === []) $requested = $available;
         if (!in_array('mail.read', $requested, true) || array_diff($requested, $available)) {
             self::redirect($redirect, $state, ['error' => 'invalid_scope']);
         }

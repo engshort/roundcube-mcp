@@ -11,12 +11,11 @@ final class mcpcube_settings
             html::quote(sprintf($app->gettext($key, 'mcpcube'), ...$values));
         $origin = rtrim((string) $app->config->get('mcpcube_public_url'), '/');
         $url = preg_match('~^https://[a-z0-9.-]+(:[0-9]+)?$~iD', $origin) ? $origin . mcpcube_oauth::PLUGIN_PATH : '';
-        $read = mcpcube_scopes::available();
-        $readOnly = count($read) === 1;
+        $readOnly = count(mcpcube_scopes::available()) === 1;
         $terms = mcpcube_grant::terms(time());
         $clients = [
             'codex' => ['Codex (ChatGPT)', "codex mcp add mcpcube --url $url",
-                'codex mcp login mcpcube' . ($read ? ' --scopes ' . implode(',', $read) : ''),
+                'codex mcp login mcpcube',
                 'https://developers.openai.com/codex/mcp/'],
             'chatgpt' => ['ChatGPT', $url, null, 'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt'],
             'claude' => ['Claude Code', "claude mcp add --transport http --scope user mcpcube $url",
