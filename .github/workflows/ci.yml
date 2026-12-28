@@ -37,10 +37,14 @@ jobs:
           persist-credentials: false
       - name: Check PHP, Bash, JavaScript and Python syntax
         run: |
-          git ls-files -z -- '*.php' '*.inc' | xargs -0 -r -n1 php -l
-          git ls-files -z -- '*.sh' | xargs -0 -r -n1 bash -n
-          git ls-files -z -- '*.js' | xargs -0 -r -n1 node --check
-          git ls-files -z -- '*.py' | xargs -0 -r python3 -m py_compile
+          # The host runner owns the mounted workspace. Trust only this checkout.
+          tracked_files() {
+            git -c safe.directory="$GITHUB_WORKSPACE" ls-files -z -- "$@"
+          }
+          tracked_files '*.php' '*.inc' | xargs -0 -r -n1 php -l
+          tracked_files '*.sh' | xargs -0 -r -n1 bash -n
+          tracked_files '*.js' | xargs -0 -r -n1 node --check
+          tracked_files '*.py' | xargs -0 -r python3 -m py_compile
       - name: Verify required check names
         run: python3 tests/ci.py
       - name: Validate the example server configuration
@@ -59,7 +63,7 @@ jobs:
           echo 'roundcube-core roundcube/dbconfig-install boolean false' | debconf-set-selections
           apt-get install -y --no-install-recommends \
             ca-certificates git openssl python3 util-linux \
-            php-cli php-fpm php-curl php-mbstring php-xml php-zip \
+            php-cli php-fpm php-curl php-gd php-mbstring php-xml php-zip \
             roundcube-core roundcube-plugins roundcube-sqlite3 \
             mariadb-client-core mariadb-server-core dovecot-sieve
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
