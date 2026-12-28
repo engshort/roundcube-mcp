@@ -1,0 +1,23 @@
+{
+  "name": "Roundcube MCP CI",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/heads/main"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": true,
+        "required_status_checks": [
+          {"context": "Syntax and Nginx", "integration_id": 15368},
+          {"context": "Roundcube integration", "integration_id": 15368}
+        ]
+      }
+    }
+  ]
+}

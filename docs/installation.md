@@ -7,7 +7,7 @@ These examples target Debian paths, Roundcube 1.6.22, PHP 8.4 with PHP-FPM, Ngin
 - Install Roundcube's dependencies plus PHP CLI, POSIX, OpenSSL, cURL, mbstring, Fileinfo, ZIP and DOM. Use the same extensions in PHP-FPM.
 - Set one `imap_host` string, for example `ssl://imap.example.test:993`. The login and MCP routes must agree. Configure server-side `imap_routes` in the policy for account-specific routing. Use IMAP UIDPLUS for drafts and MOVE for filing messages.
 - Configure Drafts, Sent, Trash, Archive, SMTP and sender identities before enabling related tools. Contacts use the personal SQL address book. Filters and vacation replies need Roundcube's ManageSieve plugin, Net_Sieve and a working Sieve service.
-- The tests use `/var/lib/roundcube` and `/etc/roundcube/defaults.inc.php`, Bash, Python 3 with SQLite, OpenSSL CLI, MariaDB server utilities and Dovecot 2.4 `sievec`. The atomic directory swap test uses Linux `renameat2`.
+- The tests use `/var/lib/roundcube` and `/etc/roundcube/defaults.inc.php`, Bash, Python 3 with SQLite, PHP GD for image fixtures, OpenSSL CLI, MariaDB server utilities and Dovecot 2.4 `sievec`. The atomic directory swap test uses Linux `renameat2`.
 
 ## Fresh installation
 
