@@ -1,0 +1,2 @@
+* * * * * www-data /usr/bin/find /run/mcpcube -maxdepth 1 -type f -mmin +59 -delete
+17 * * * * root /usr/bin/mariadb --protocol=socket roundcube -e "DELETE FROM mcpcube_oauth_codes WHERE expires < UTC_TIMESTAMP(); DELETE FROM mcpcube_device_codes WHERE expires < UTC_TIMESTAMP(); DELETE FROM mcpcube_oauth_requests WHERE expires < UTC_TIMESTAMP(); DELETE FROM mcpcube_agents WHERE expires < UTC_TIMESTAMP() - INTERVAL 7 DAY;"

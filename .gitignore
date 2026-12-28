@@ -1,0 +1,24 @@
+# Unmodified dependencies populated by scripts/prepare-2fa.sh
+/plugins/twofactor_gauthenticator/2FA_qr_code.js
+/plugins/twofactor_gauthenticator/CIDR.php
+/plugins/twofactor_gauthenticator/PHPGangsta/
+/plugins/twofactor_gauthenticator/qrcode.min.js
+/plugins/twofactor_gauthenticator/twofactor_gauthenticator_form.js
+/plugins/twofactor_gauthenticator/localization/
+.env*
+*.key
+*.log
+*.eml
+*.pem
+*.sqlite*
+*.ticket
+*.used
+*.dump
+*.tar*
+*.lock
+__pycache__/
+vendor/
+backup*/
+before-*/
+/pilot/*facit.txt
+/config/local*

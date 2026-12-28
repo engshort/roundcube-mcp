@@ -1,0 +1,2 @@
+# Issued tickets expire in PHP after 300 seconds. Also sweep leftovers after a crash.
+* * * * * www-data /usr/bin/find /run/mcpcube-downloads -maxdepth 1 -type f \( -name '*.ticket' -o -name '*.used' -o -name 'office-*' \) -mmin +5 -delete

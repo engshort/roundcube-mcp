@@ -1,0 +1,1 @@
+17 3 * * * root /usr/bin/mariadb --protocol=socket roundcube < /etc/roundcube/mcpcube-cleanup.sql
