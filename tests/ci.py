@@ -24,7 +24,10 @@ for event in ("pull_request", "merge_group"):
         raise SystemExit(f"Run CI on every {event} event without path or branch filters.")
 if "main" not in workflow["on"]["push"]["branches"]:
     raise SystemExit("Run CI on pushes to main.")
-if ("pull_request" not in rules or not checks["strict_required_status_checks_policy"]
+if any(item.get("integration_id") != 15368 for item in checks["required_status_checks"]):
+    raise SystemExit("Required checks must originate from GitHub Actions.")
+if (policy["target"] != "branch" or policy["enforcement"] != "active"
+        or not checks["strict_required_status_checks_policy"]
         or policy["conditions"]["ref_name"] != {"include": ["refs/heads/main"], "exclude": []}):
     raise SystemExit("Require up-to-date pull requests for main.")
 print("OK required CI checks match workflow jobs")
