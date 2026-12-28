@@ -46,3 +46,9 @@ Keep changes focused. Follow the existing PHP and Roundcube plugin conventions. 
 
 4. Review the final diff and file list. Exclude generated dependencies, credentials, production configuration, backups, logs, pairing codes and real mailbox data. Use reserved example domains in fixtures. Keep the sample allowlist empty.
 5. Report which checks passed, failed or were blocked. Distinguish offline tests, publication and live verification. Publishing code does not update an installed server. Run deployment commands only for a deployment task after checking the installed version and rollback path.
+
+## CI and pull requests
+
+- Open a pull request against `main`. Keep it current with the base branch and check both **Syntax and Nginx** and **Roundcube integration** on the latest revision. Report failures and pending checks accurately. Fix the cause before merging.
+- Keep required jobs unconditional, including for documentation changes. Preserve read-only workflow permissions, pinned actions and verification of two-factor dependencies. Use synthetic data and isolated runners.
+- If a check name changes, update the [ruleset](.github/rulesets/main.json), run `python3 tests/ci.py` with PyYAML installed and coordinate the live settings with a maintainer. See [CI setup](docs/ci.md).

@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  syntax:
+    name: Syntax and Nginx
+    runs-on: ubuntu-24.04
+    container: debian:trixie-slim
+    timeout-minutes: 10
+    steps:
+      - name: Install check tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git nginx nodejs php-cli python3-yaml
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Check PHP, Bash, JavaScript and Python syntax
+        run: |
+          git ls-files -z -- '*.php' '*.inc' | xargs -0 -r -n1 php -l
+          git ls-files -z -- '*.sh' | xargs -0 -r -n1 bash -n
+          git ls-files -z -- '*.js' | xargs -0 -r -n1 node --check
+          git ls-files -z -- '*.py' | xargs -0 -r python3 -m py_compile
+      - name: Verify required check names
+        run: python3 tests/ci.py
+      - name: Validate the example server configuration
+        run: bash tests/nginx.sh
+
+  integration:
+    name: Roundcube integration
+    runs-on: ubuntu-24.04
+    container: debian:trixie-slim
+    timeout-minutes: 15
+    steps:
+      - name: Install Roundcube and offline test dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends debconf
+          echo 'roundcube-core roundcube/dbconfig-install boolean false' | debconf-set-selections
+          apt-get install -y --no-install-recommends \
+            ca-certificates git openssl python3 util-linux \
+            php-cli php-fpm php-curl php-mbstring php-xml php-zip \
+            roundcube-core roundcube-plugins roundcube-sqlite3 \
+            mariadb-client-core mariadb-server-core dovecot-sieve
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Fetch pinned two-factor dependencies
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: alexandregz/twofactor_gauthenticator
+          ref: b6afa8f44b1fb005a5a5e3e49e468070899b206a
+          path: .ci-2fa
+          persist-credentials: false
+      - name: Verify and prepare two-factor dependencies
+        run: bash scripts/prepare-2fa.sh .ci-2fa
+      - name: Run offline tests and rehearse upgrade and rollback
+        run: bash install.sh --test

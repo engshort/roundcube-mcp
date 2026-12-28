@@ -4,7 +4,7 @@ MCP server for Roundcube Webmail with scoped OAuth access to email, drafts, atta
 
 Run the Model Context Protocol server inside Roundcube. A user connects one mailbox, signs in with two-factor authentication and chooses what an assistant can do. The administrator controls which accounts and permissions are available. The example policy starts with an empty allowlist and read-only access.
 
-[Installation](docs/installation.md) · [Tool reference](docs/tools.md) · [License](LICENSE)
+[Installation](docs/installation.md) · [Tool reference](docs/tools.md) · [CI checks](docs/ci.md) · [License](LICENSE)
 
 ## What can I do?
 
