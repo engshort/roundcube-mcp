@@ -95,10 +95,12 @@ class Maintenance(unittest.TestCase):
         key = h.KEY.read_bytes()
         self.assertEqual(self.fresh()['result'],'already installed')
         self.cli('configure --stage 4 --downloads all --yes')
+        disk.save(d.FAILED,['2.1.1','2.1.2'])
         state = disk.digest(disk.STATE)
         self.assertTrue(self.cli('update --dry-run')['dry_run'])
         self.assertEqual(disk.digest(disk.STATE),state)
         self.assertEqual(self.cli('update --version 2.1.1 --yes')['installed'],'2.1.1')
+        self.assertEqual(disk.read(d.FAILED),['2.1.2'])
         self.assertEqual(self.cli('rollback --yes')['restored'],'2.1.0')
         self.assertEqual(h.KEY.read_bytes(),key)
         self.assertEqual(d.FLAGS[0].read_text(),'4\n')
@@ -155,6 +157,16 @@ class Maintenance(unittest.TestCase):
             self.cli('update --yes')
         self.cli('rollback --yes')
         disk.clean(state['files'])
+
+    def test_unprivileged_check_update(self):
+        disk.save(h.PUBLIC, {'version':'2.1.0'}, 0o644)
+        with patch.object(main.os, 'geteuid', return_value=1000), \
+                patch.object(disk, 'read', wraps=disk.read) as read:
+            self.assertEqual(self.cli('check-update')['available'], '2.1.1')
+            for call in read.call_args_list:
+                self.assertNotIn(disk.STATE, call.args[0].parents)
+            with self.assertRaisesRegex(r.Error, 'Run with sudo'):
+                self.cli('update --yes')
 
     def test_timer(self):
         self.fresh()

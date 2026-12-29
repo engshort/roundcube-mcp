@@ -81,6 +81,16 @@ for pass in 1 2; do
         --database rc_test --mailbox pilot@example.test --yes
 done
 roundcube-mcp doctor
+# Check the installed command with a real unprivileged UID and an offline release index.
+test "$(stat -c %a /var/lib/roundcube-mcp)" = 700
+runuser -u nobody -- python3 -IB - check-update --json <<'PYTEST'
+import os,sys
+sys.path.insert(0,'/usr/local/lib/roundcube-mcp/cli')
+import main,releases
+assert os.geteuid() != 0 and not os.access('/var/lib/roundcube-mcp', os.X_OK)
+releases.versions = lambda temp: []
+sys.exit(main.main())
+PYTEST
 roundcube-mcp backup
 roundcube-mcp configure --stage 4 --downloads all --yes
 # Simulate only the remote transport. Use real signatures, services and rollback.
