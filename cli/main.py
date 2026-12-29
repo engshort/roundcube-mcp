@@ -101,7 +101,7 @@ def update(args, public, site=None):
     check = args.command == 'check-update'
     automatic = args.command == 'auto-update'
     dry = check or getattr(args,'dry_run',False)
-    failed = disk.read(deploy.FAILED, [])
+    failed = disk.read(deploy.FAILED, []) if automatic else []
     runtime = h.platform()
     with tempfile.TemporaryDirectory() as work:
         candidate, skipped = releases.choose(Path(work), public['version'], runtime,
@@ -125,6 +125,8 @@ def update(args, public, site=None):
             if meta['irreversible']:
                 require(args.version and not args.yes, 'Review irreversible changes interactively.', 4)
             deploy.confirm(args, ('Irreversible migration. ' if meta['irreversible'] else '') + f"Update {public['version']} to {version}?")
+            # Preserve other failures when committing a manual retry.
+            failed = disk.read(deploy.FAILED, [])
         disk.save(deploy.FAILED, sorted(set(failed + [version])))
         result['backup'] = deploy.deploy(tree, site, public['version'], {})
         disk.save(deploy.FAILED,[v for v in failed if releases.semver(v) > releases.semver(version)])
