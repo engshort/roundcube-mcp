@@ -10,24 +10,60 @@ Install prerequisites alongside your existing [Roundcube dependencies](installat
 sudo apt-get install minisign curl ca-certificates python3 cron util-linux mariadb-client php-cli php-fpm php-mysql php-curl php-mbstring php-xml php-zip
 ```
 
-Obtain the release public key file directly from the maintainer over a separate authenticated channel. Compare the entire base64 public key line against the independently confirmed value. Never trust a key obtained only with the archive. Stop if the release or verified public key is unavailable. Use a private, root-owned working directory. Download the five assets from the corresponding [GitHub Release](https://github.com/engshort/roundcube-mcp/releases). Do not use the generated GitHub source archives.
+Back up your site and database. Obtain `release.pub` from the maintainer over a separate authenticated channel. Compare the entire base64 public key line with the independently confirmed value. Never trust a key obtained only with the archive. Stop if the release or verified public key is unavailable. Use a new private, root-owned working directory outside the web root with only the verified `release.pub` inside.
 
-```sh
-# Run in a root shell with the verified release.pub in the working directory.
-set -eu
-install -d -m 0755 /etc/roundcube-mcp
-install -m 0644 release.pub /etc/roundcube-mcp/release.pub
-version=2.1.0
-base="https://github.com/engshort/roundcube-mcp/releases/download/v$version"
-for file in install.sh compatibility.json "roundcube-mcp-$version.tar.gz" SHA256SUMS SHA256SUMS.minisig; do
-  curl -q --proto '=https' --proto-redir '=https' -fLsS "$base/$file" -o "$file"
-done
-minisign -Vm SHA256SUMS -p /etc/roundcube-mcp/release.pub
-sha256sum --strict -c SHA256SUMS
-sudo bash install.sh
+### Download and verify
+
+In a root Bash shell, run this block once. It fetches the latest signed [GitHub Release](https://github.com/engshort/roundcube-mcp/releases), checks the manifest before using its version and verifies all three payloads before starting setup. A different existing key stops the installation. Verify any key rotation independently.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  pin=/etc/roundcube-mcp/release.pub
+  install -d -m 0755 /etc/roundcube-mcp
+  if [[ -e "$pin" || -L "$pin" ]]; then
+    [[ -f "$pin" && ! -L "$pin" ]] && cmp release.pub "$pin" || exit 1
+  else
+    install -m 0644 release.pub "$pin"
+  fi
+  base=https://github.com/engshort/roundcube-mcp/releases
+  download() {
+    curl -q --proto '=https' --proto-redir '=https' --max-time 120 -fsSL "$base/$1/$2" -o "$2"
+  }
+  download latest/download SHA256SUMS
+  download latest/download SHA256SUMS.minisig
+  minisign -Vm SHA256SUMS -p "$pin"
+  version=$(sed -nE 's/^[a-f0-9]{64}  roundcube-mcp-([0-9.]+)\.tar\.gz$/\1/p' SHA256SUMS)
+  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+  for file in install.sh compatibility.json "roundcube-mcp-$version.tar.gz"; do
+    download "download/v$version" "$file"
+  done
+  sha256sum --strict -c SHA256SUMS
+  bash install.sh
+)
 ```
 
-Keep these files for recovery. Verify a replacement key out of band before manually rotating the pin. The installer asks for the origin, web server, database and first allowed mailbox. An empty mailbox closes access. Fresh installations start at stage 0 with downloads off. Check the paths and approve the reload. A repeated installation of the same version verifies the existing state.
+Keep the five release files for recovery. For a specific version, download all five assets from that tag into a fresh private directory and verify the signature and checksums as above. Avoid the generated source archives.
+
+### Guided setup
+
+Once verified, the command is `sudo bash install.sh`. With 2.2.1 or later, press Enter to accept a default. Earlier versions ask for the full HTTPS origin, start at stage 0 with downloads off and use the CLI for subsequent changes.
+
+1. Check the detected Roundcube, PHP-FPM and web server. Enter your webmail host, for example `webmail.example.test`. HTTPS is required. Choose the web server if both are available and confirm the MariaDB database (default `roundcube`).
+2. Enter one exact mailbox username to enable a pilot, or leave it blank to keep MCP closed. Never enter a mailbox or database password.
+3. Pick an [access stage](../README.md#what-can-i-do) and attachment policy. Defaults are read-only (0) and downloads off. With `pilot`, only the first mailbox is placed on the download list. With `all`, every otherwise eligible mailbox can download attachments.
+4. Choose whether to enable automatic compatible updates. The default is no. If selected, the timer starts only after successful installation and health checks.
+5. Review the settings and managed files. Answer `y` to apply and reload services. Enter cancels. Save the backup ID and endpoint, then run `sudo roundcube-mcp doctor`.
+
+Repeating the same version checks the existing installation and keeps settings and keys. Use `sudo roundcube-mcp configure` to change stage and downloads later. See [adoption and recovery](#existing-installations-and-recovery) for unmanaged installations.
+
+For unattended fresh installs, specify the site and use `--yes` after verification. An omitted mailbox keeps access closed. Specify `--web` when both servers are installed. Add `--enable-updates` only to opt in.
+
+```sh
+sudo bash install.sh --origin https://webmail.example.test --web nginx \
+  --database roundcube --mailbox pilot@example.test --stage 0 --downloads off --yes
+```
 
 Use a single HTTPS site file in sites-available. The installer inserts a separate include when it can identify the host. For a complex site, prepare the include inside the correct virtual host first and pass its absolute path with --vhost. See [Nginx instructions](installation.md) and [the Apache template](../config/mcpcube-apache.conf). Apache needs rewrite, setenvif, proxy, proxy_fcgi and the existing index.php FPM handler. Include /etc/apache2/mcpcube.conf in the TLS virtual host. Exclude MCP and OAuth requests from every access log using env=!mcpcube_private. Check proxy and error log redaction and enforce rate limits before exposing the routes. Validate using synthetic requests before enabling downloads. Review existing two-factor installations separately.
 
@@ -72,7 +108,19 @@ sudo roundcube-mcp auto-update enable
 roundcube-mcp auto-update status
 ```
 
-Automatic checks are disabled on first installation. The persistent systemd timer defaults to 03:00 local time with up to 30 minutes of random delay. Only compatible stable patch and minor versions are eligible. A failed deployment or rolled-back release is skipped on subsequent scheduled runs. Investigate with doctor and logs, then retry manually. For major versions and irreversible migrations review release notes, prepare a tested recovery path and explicitly select --version. A downgrade uses rollback.
+Automatic checks are off unless explicitly enabled. The persistent systemd timer defaults to 03:00 local time with up to 30 minutes of random delay. Only compatible stable patch and minor versions are eligible. A failed deployment or rolled-back release is skipped on subsequent scheduled runs. Investigate with doctor and logs, then retry manually. For major versions and irreversible migrations review release notes, prepare a tested recovery path and explicitly select --version. A downgrade uses rollback.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| Setup cannot find the site | Confirm the hostname matches the TLS virtual host and the default PHP-FPM socket exists. Run `sudo nginx -t` or `sudo apache2ctl configtest`. Use `--vhost` for ambiguous sites. |
+| A signature or checksum fails | Stop. Confirm the trusted key independently and download all five files for one release into an empty directory. Never run a failed installer. |
+| MCP returns 403 | Check the exact username in the private policy and two-factor enrollment list. An empty allowlist deliberately closes MCP. Check `sudo roundcube-mcp doctor` before connecting a client. |
+| No update is offered | Inspect `roundcube-mcp check-update --json` for compatibility and skipped versions. Check `sudo roundcube-mcp logs` for failures suppressed by the scheduler. Review `sudo roundcube-mcp update --dry-run` before a manual retry. |
+| Timer looks inactive | `enabled` records opt-in. `timer_active` shows the running state. In 2.2.1+, `unknown` (JSON `null`) with `timer_error` means the query failed. Check `systemctl status roundcube-mcp-update.timer` and `systemctl list-timers --all roundcube-mcp-update.timer` on the host. A restricted shell may lack system bus access. |
+| Installation succeeded but timer activation failed | Run `sudo roundcube-mcp doctor`, fix systemd access, then run `sudo roundcube-mcp auto-update enable` and check status. |
+| Interrupted operation or failed database change | Keep the backup and pending record. Follow the recovery steps below before trying another update. |
 
 ## Existing installations and recovery
 
