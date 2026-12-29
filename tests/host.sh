@@ -87,8 +87,13 @@ fi
 minisign -Sm "$dir/SHA256SUMS" -s "$dir/key"
 for pass in 1 2; do
     echo "Install pass $pass"
-    bash "$dir/install.sh" --web "$web" --origin https://webmail.example.test \
-        --database rc_test --mailbox pilot@example.test --yes
+    if [[ $web == apache2 && $pass == 1 ]]; then
+        printf '%s\n' webmail.example.test rc_test pilot@example.test 0 off n y |
+            bash "$dir/install.sh" --web "$web"
+    else
+        bash "$dir/install.sh" --web "$web" --origin https://webmail.example.test \
+            --database rc_test --mailbox pilot@example.test --yes
+    fi
 done
 roundcube-mcp doctor
 # Check the installed command with a real unprivileged UID and an offline release index.
@@ -148,7 +153,11 @@ sha256sum --quiet -c "$dir/preserved"
 roundcube-mcp auto-update configure --time 03:00 --delay 30
 roundcube-mcp auto-update enable
 systemctl is-active roundcube-mcp-update.timer
+runuser -u nobody -- /usr/local/bin/roundcube-mcp auto-update status --json |
+    python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["enabled"] and s["timer_active"] is True'
 roundcube-mcp auto-update disable
+runuser -u nobody -- /usr/local/bin/roundcube-mcp auto-update status --json |
+    python3 -c 'import json,sys; s=json.load(sys.stdin); assert not s["enabled"] and s["timer_active"] is False'
 roundcube-mcp auto-update run --json | grep -q disabled
 # Only loopback and synthetic accounts on the disposable runner.
 echo '127.0.0.1 webmail.example.test' >> /etc/hosts

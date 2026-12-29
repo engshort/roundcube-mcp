@@ -12,17 +12,22 @@ Run the Model Context Protocol server inside Roundcube. A user connects one mail
 
 ## Administrator quick start
 
-Follow the [signed installation guide](docs/maintenance.md#quick-start) to verify the public key, installer and archive before running any release code. Use a supported Debian or Ubuntu server with Roundcube, MariaDB and Nginx or Apache.
+On Debian or Ubuntu with Roundcube, MariaDB and Nginx or Apache, follow [Download and verify](docs/maintenance.md#download-and-verify) to verify the public key and start the installer. If you already have the verified release files, run `sudo bash install.sh`.
+
+The [setup wizard](docs/maintenance.md#guided-setup) detects your server and asks for the webmail host, database and first allowed mailbox. From 2.2.1, choose permissions, attachment downloads and optional automatic updates before confirming. Press Enter to keep the safe defaults.
+
+Use the installed CLI for routine maintenance. Run `sudo roundcube-mcp doctor` for full live checks. The final two commands opt into scheduled updates and check their status.
 
 ```sh
-sudo bash install.sh
-sudo roundcube-mcp doctor
+roundcube-mcp doctor
 roundcube-mcp check-update
 sudo roundcube-mcp update --dry-run
 sudo roundcube-mcp update
+sudo roundcube-mcp auto-update enable
+roundcube-mcp auto-update status
 ```
 
-Enable unattended compatible updates with `sudo roundcube-mcp auto-update enable` after testing your site. They are off by default.
+Scheduled updates are off by default. When enabled, they check for compatible stable patch and minor releases daily at 03:00 local time with up to 30 minutes of random delay.
 
 [CLI and recovery](docs/maintenance.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 

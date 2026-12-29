@@ -37,10 +37,11 @@ def parser():
         if name in ('install','configure','rollback','restart','update','uninstall','auto-update'):
             sub.add_argument('--yes', action='store_true', help='Accept planned changes')
         if name == 'install':
-            sub.add_argument('--origin')
-            sub.add_argument('--database')
+            sub.add_argument('--origin', help='Webmail hostname or HTTPS origin')
+            sub.add_argument('--database', help='MariaDB database (default roundcube)')
             sub.add_argument('--web', choices=['nginx','apache2'])
-            sub.add_argument('--mailbox')
+            sub.add_argument('--mailbox', help='First allowed username (empty keeps MCP closed)')
+            sub.add_argument('--enable-updates', action='store_true', help='Opt into scheduled updates after fresh installation')
             sub.add_argument('--vhost')
             sub.add_argument('--adopt', metavar='MANIFEST')
         if name == 'auto-update':
@@ -52,17 +53,38 @@ def parser():
             sub.add_argument('--version', metavar='VERSION')
         if name == 'rollback':
             sub.add_argument('backup_id', nargs='?')
-        if name == 'configure':
+        if name in ('install','configure'):
             sub.add_argument('--stage', choices=list('01234'))
             sub.add_argument('--downloads', choices=['off','pilot','all'])
     return root
 
 
+def unit_active(unit):
+    """Keep unknown states distinct from a confirmed inactive unit."""
+    denied = 'Permission denied querying systemd.'
+    try:
+        result = subprocess.run(['systemctl','is-active',unit], capture_output=True,
+                                timeout=5, env={**os.environ,'LC_ALL':'C'})
+    except PermissionError:
+        return None, denied
+    except (OSError, subprocess.TimeoutExpired):
+        return None, 'Cannot reach systemd.'
+    if result.returncode == 0:
+        return True, None
+    if any(s in result.stderr.lower() for s in (b'permission denied', b'access denied', b'operation not permitted')):
+        return None, denied
+    if result.returncode == 3 and result.stdout.strip() in (b'inactive', b'failed', b'activating', b'deactivating'):
+        return False, None
+    return None, 'Cannot determine unit state. Check systemctl status on the host.'
+
+
 def auto_status():
-    enabled = h.AUTO.is_file()
-    return {'enabled':enabled,'schedule':disk.read(h.ETC/'schedule.json', {'time':'03:00','delay':30}),
-            'timer_active':subprocess.run(['systemctl','is-active','--quiet',h.TIMER],
-                                          capture_output=True).returncode == 0}
+    active, error = unit_active(h.TIMER)
+    result = {'enabled':h.AUTO.is_file(), 'schedule':deploy.schedule(),
+              'timer_active':active}
+    if error:
+        result['timer_error'] = error
+    return result
 
 
 def auto(args):
@@ -86,14 +108,7 @@ def auto(args):
         if current['enabled']:
             h.system('restart',h.TIMER)
     if args.action == 'enable' or current['enabled']:
-        require(releases.KEY.is_file(), 'Missing pinned signing key.')
-        h.health(disk.read(h.CONFIG))
-        disk.save(h.AUTO, disk.read(h.ETC/'schedule.json', current['schedule']),0o644)
-        try:
-            h.system('enable','--now',h.TIMER)
-        except BaseException:
-            h.AUTO.unlink(missing_ok=True)
-            raise
+        deploy.enable_updates()
     return auto_status()
 
 
@@ -213,10 +228,12 @@ def dispatch(args):
     public = disk.read(h.PUBLIC)
     if cmd == 'status':
         require(public, 'Not installed.',4)
-        services = {name:subprocess.run(['systemctl','is-active','--quiet',name],
-                                       capture_output=True).returncode == 0
-                    for name in (public['web'],public['fpm'],'cron')}
-        return {**public,'services':services,'automatic':auto_status()}
+        states = {name:unit_active(name) for name in (public['web'],public['fpm'],'cron')}
+        result = {**public,'services':{k:v for k,(v,_) in states.items()},'automatic':auto_status()}
+        errors = {k:e for k,(_,e) in states.items() if e}
+        if errors:
+            result['service_errors'] = errors
+        return result
     if cmd == 'doctor':
         runtime, fpm, web = h.dependencies()
         result = {**runtime,'fpm':fpm,'web_servers':web,'live_checks':'require sudo'}
@@ -294,7 +311,8 @@ def main():
             print(json.dumps(result))
         else:
             for key, value in result.items():
-                print(key, '=', json.dumps(value) if isinstance(value,(dict,list)) else value)
+                print(key, '=', json.dumps(value) if isinstance(value,(dict,list)) else
+                      'unknown' if key == 'timer_active' and value is None else value)
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         # Never pass subprocess output, local policy contents or tokens to journald.

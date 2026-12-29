@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.1
+
+- Guide fresh installations through site settings, access stage, attachment permissions and optional automatic updates. Review changes before applying them. Repeated installations preserve existing settings.
+- Distinguish an inactive service or timer from a failed systemd query in CLI and JSON status.
+- Simplify verified installation, expand troubleshooting and test that a corrupt or unsigned update stops before extraction.
+
 ## 2.2.0
 
 - Use a passkey after the mailbox password, or switch to Authenticator with one link. Existing Authenticator registrations continue to work.

@@ -1,6 +1,7 @@
 """Isolated filesystem + service doubles. No live services or accounts."""
 import io
 import sqlite3
+import subprocess
 from pathlib import Path
 import shutil
 import sys
@@ -58,7 +59,6 @@ class Maintenance(unittest.TestCase):
         self.mock(h,'runtime_files',lambda *a:{})
         self.mock(h,'web_files',lambda *a:{self.root/'site.conf':'include'})
         self.mock(d,'web_config',lambda *a:{})
-        self.mock(main,'auto_status',lambda:dict(enabled=h.AUTO.exists(),schedule={'time':'03:00','delay':30}))
         self.mock(r,'versions',lambda _:['3.0.0','2.3.0','2.2.0','2.1.1'])
         self.mock(r,'metadata',lambda folder,v:('',{},self.meta(v)))
         self.mock(r,'package',lambda *args:self.version(args[-1]))
@@ -89,6 +89,71 @@ class Maintenance(unittest.TestCase):
     def fresh(self,web='nginx'):
         return self.cli('install --yes --web '+web+' --origin https://webmail.example.test '
                         '--database roundcube --mailbox pilot@example.test')
+
+    def wizard(self, answers):
+        output = io.StringIO()
+        with patch('builtins.input', side_effect=answers), patch('sys.stderr',output):
+            self.cli('install')
+        return output.getvalue()
+
+    def test_wizard(self):
+        transcript = self.wizard(['http://bad.test','Webmail.Example.Test/', 'bad', 'apache2',
+                                  'bad-name','', "a'b", 'pilot@example.test', '9','2','pilot','yes','y'])
+        self.assertIn('Review installation', transcript)
+        self.assertNotIn('pilot@example.test',transcript)
+        self.assertEqual(disk.read(h.CONFIG), {**self.site,'web':'apache2'})
+        self.assertEqual(d.FLAGS[0].read_text(), '2\n')
+        self.assertEqual(d.FLAGS[1].read_text(), 'pilot\n')
+        self.assertIn("'download_pilot' => ['pilot@example.test']", h.POLICY.read_text())
+        self.assertEqual(disk.read(h.AUTO), {'time':'03:00','delay':30})
+        key = h.KEY.read_bytes()
+        self.assertEqual(self.wizard([]), '')
+        self.assertEqual(h.KEY.read_bytes(), key)
+        self.assertTrue(h.AUTO.is_file())
+
+    def test_wizard_cancel_and_defaults(self):
+        values = ['webmail.example.test','','','','','','']
+        with self.assertRaisesRegex(r.Error,'Cancelled'):
+            self.wizard(values+[''])
+        self.assertFalse(any(p.exists() for p in (h.KEY,h.MCP,h.POLICY,h.AUTO,disk.PENDING)))
+        self.wizard(values+['y'])
+        self.assertEqual(disk.read(h.CONFIG),self.site)
+        self.assertIn("'mailboxes' => []",h.POLICY.read_text())
+        self.assertEqual([p.read_text().strip() for p in d.FLAGS], ['0','off',''])
+        self.assertFalse(h.AUTO.exists())
+
+    def test_unattended_and_timer_failure(self):
+        with patch('builtins.input',side_effect=AssertionError):
+            with self.assertRaisesRegex(r.Error,'--origin'):
+                self.cli('install --yes')
+            with patch.object(h,'system',side_effect=r.Error('systemd unavailable')):
+                with self.assertRaisesRegex(r.Error,'Installation completed'):
+                    self.cli('install --yes --origin webmail.example.test --web nginx --stage 3 --enable-updates')
+        self.assertTrue(h.MCP.exists())
+        self.assertEqual(d.FLAGS[0].read_text(),'3\n')
+        self.assertFalse(h.AUTO.exists())
+
+    def test_unit_status(self):
+        self.fresh()
+        h.AUTO.touch()
+        for code,out,err,expected in [(0,b'active',b'',True),(3,b'inactive',b'',False),
+                                      (3,b'failed',b'',False),(1,b'',b'no bus',None),
+                                      (3,b'',b'private: Operation not permitted',None)]:
+            response = subprocess.CompletedProcess([],code,out,err)
+            with patch('subprocess.run',return_value=response):
+                result = self.cli('status')
+                self.assertIs(result['services']['nginx'],expected)
+                self.assertEqual('service_errors' in result,expected is None)
+                timer = result['automatic']
+                self.assertTrue(timer['enabled'])
+                self.assertIs(timer['timer_active'],expected)
+                self.assertEqual('timer_error' in timer,expected is None)
+                self.assertNotIn('private',str(result))
+        for exc in (PermissionError(),FileNotFoundError(),subprocess.TimeoutExpired('systemctl',5)):
+            with patch('subprocess.run',side_effect=exc):
+                timer = self.cli('auto-update status --json')
+                self.assertIsNone(timer['timer_active'])
+                self.assertEqual('Permission denied' in timer['timer_error'],isinstance(exc, PermissionError))
 
     def test_lifecycle(self):
         self.fresh()
@@ -169,6 +234,7 @@ class Maintenance(unittest.TestCase):
                 self.cli('update --yes')
 
     def test_timer(self):
+        self.mock(main,'unit_active',lambda name:(h.AUTO.exists(),None))
         self.fresh()
         self.assertEqual(self.cli('auto-update run')['result'],'disabled')
         self.cli('auto-update enable')
