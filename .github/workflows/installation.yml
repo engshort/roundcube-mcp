@@ -42,6 +42,7 @@ jobs:
       - name: Build WebAuthn runtime
         run: |
           bash scripts/prepare-webauthn.sh
+          find plugins/twofactor_gauthenticator/vendor -type f -name '*.php' -print0 | xargs -0 -P 4 -n 50 php8.3 -l | grep -v 'No syntax errors detected' || test "${PIPESTATUS[1]}" = 0
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit playwright-core@1.55.0
       - name: Exercise packaged installer and real services
         run: sudo env BROWSER_TEST="$RUNNER_TEMP/browser" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash tests/host.sh ${{ matrix.web }}
