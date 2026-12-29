@@ -49,7 +49,12 @@ jobs:
       - name: Check shell code and secrets
         run: |
           shellcheck -S error install.sh cli/roundcube-mcp scripts/*.sh
-          gitleaks detect --no-git --redact --source .
+          report=$(mktemp)
+          trap 'rm -f -- "$report"' EXIT
+          if ! gitleaks detect --no-git --redact --source . --report-path "$report"; then
+            python3 -c 'import json,sys; [print(r["RuleID"],r["File"],r["StartLine"]) for r in json.load(open(sys.argv[1]))]' "$report"
+            exit 1
+          fi
       - name: Verify required check names
         run: python3 tests/ci.py
       - name: Validate the example server configuration

@@ -43,7 +43,8 @@ if ($mode === 'multi') {
 if (in_array($mode, ['otp','saved','unconfigured','routes','webmail'],true)) {
     $app->task=in_array($mode,['otp','webmail'],true)?'mail':'settings';
     $now=time();
-    $secret='ABCDEFGHIJKLMNOP';
+    require_once RCUBE_PLUGINS_DIR.'twofactor_gauthenticator/PHPGangsta/GoogleAuthenticator.php';
+    $secret=(new PHPGangsta_GoogleAuthenticator())->createSecret();
     $prefs=in_array($mode,['unconfigured','webmail'],true)?[]:[
         'twofactor_gauthenticator'=>$app->encrypt(json_encode(['activate'=>true,'secret'=>$secret,'recovery_codes'=>[]]))
     ];
@@ -52,7 +53,6 @@ if (in_array($mode, ['otp','saved','unconfigured','routes','webmail'],true)) {
         'twofactor_gauthenticator_login'=>$now];
     if ($mode==='saved') $_SESSION['twofactor_gauthenticator_2FA_login']=$now;
     if ($mode==='otp') {
-        require_once RCUBE_PLUGINS_DIR.'twofactor_gauthenticator/PHPGangsta/GoogleAuthenticator.php';
         $_SERVER['REQUEST_METHOD']='POST';
         $_POST['_code_2FA']=(new PHPGangsta_GoogleAuthenticator())->getCode($secret);
     }
