@@ -134,15 +134,32 @@ def update(args, public, site=None):
 
 def rollback(args, state, site):
     options = [(p,disk.read(p/'snapshot.json')) for p in disk.backups()]
-    target = next(((p,d) for p,d in options if d['version'] not in ('fresh','unmanaged',state['version'])
+    target = next(((p,d) for p,d in options
+                   if d['version'] not in ('fresh',state['version'])
+                   and (d['version'] != 'unmanaged' or args.backup_id)
                    and (not args.backup_id or args.backup_id == p.name)), None)
-    require(target, 'No matching previous managed version.',4)
+    require(target, 'No matching backup. Use an explicit ID to undo initial adoption.',4)
     path, data = target
-    deploy.confirm(args, 'Restore code from ' + path.name + '?')
+    initial = data['version'] == 'unmanaged'
+    paths = list(deploy.CODE)
+    if initial:
+        paths += [h.CONFIG,h.AUTO]
+        local = h.CONF/'mcpcube-local.php'
+        if data['files'][str(local)][1] is None and local.exists():
+            require(state.get('adopted_local') == disk.digest(local),
+                    'Local settings changed since adoption. Review before removal.',4)
+            paths.append(local)
+    deploy.confirm(args, ('Remove the CLI and restore pre-adoption code from ' if initial
+                          else 'Restore code from ') + path.name + '?')
     def restore():
-        disk.restore(path)
-        disk.clean(disk.read(disk.INSTALLED)['files'])
-    backup_id = deploy.transaction(site,state['version'],deploy.CODE,restore)
+        if initial:
+            h.AUTO.unlink(missing_ok=True)
+            h.system('disable','--now',h.TIMER)
+            disk.restore(path,[str(p) for p in paths if p != h.AUTO])
+        else:
+            disk.restore(path)
+            disk.clean(disk.read(disk.INSTALLED)['files'])
+    backup_id = deploy.transaction(site,state['version'],paths,restore)
     disk.save(deploy.FAILED,sorted(set(disk.read(deploy.FAILED,[]) + [state['version']])))
     return {'restored':data['version'],'backup':backup_id}
 

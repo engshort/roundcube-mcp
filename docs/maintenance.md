@@ -78,6 +78,8 @@ Back up the full site first. Review differences against a trusted baseline. The 
 
 The active installation, CLI library and /var/lib/roundcube-mcp must share a filesystem. Protect the five newest verified backups under /var/lib/roundcube-mcp/backups. They contain sensitive configuration and database information. A failed health check restores affected files and reloads the previous services. After interruption, inspect doctor and run sudo roundcube-mcp rollback. If the launcher was never installed, use the already verified release installer with --recover. Leave pending.json in place until recovery completes.
 
+To revert a completed initial adoption, pass its exact unmanaged backup ID to rollback. This removes the managed CLI and restores the previous plugin code. Keep that ID until you finish acceptance testing.
+
 Code rollback leaves live credentials, mail, 2FA enrollment, grants and database changes intact. Never restore an old grant dump over active or revoked credentials. MariaDB can commit DDL individually. Inspect schema.json, the actual definitions, constraints, indexes and release SQL after a failure. Complete or repair missing operations individually on a tested copy, verify compatibility with the previous code, then repeat recovery on the host. Stop if an irreversible change needs a forward fix. Keep the installation offline during incompatible repairs. A login check should succeed, unauthenticated MCP should return 401 when enabled or 403 when closed, and discovery must match the configured resource and scopes.
 
 ## Maintainers

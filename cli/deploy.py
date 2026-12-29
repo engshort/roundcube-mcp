@@ -154,6 +154,8 @@ def recover():
     folder = disk.BACKUPS/pending['id']
     disk.restore(folder, pending['paths'])
     h.reload(site, pending['web'])
+    if str(h.AUTO) in pending['paths'] and h.AUTO.exists():
+        h.system('enable', '--now', h.TIMER)
     h.health(site, pending['enabled'])
     disk.finish()
 
@@ -210,7 +212,10 @@ def deploy(tree, site, current, files, fresh=False):
         install_code(tree)
         disk.save(h.CONFIG, site)
         disk.save(h.PUBLIC, {'version':version,'web':site['web'],'fpm':site['fpm']}, 0o644)
-        disk.save(disk.INSTALLED, {'version':version, 'files':disk.manifest(CODE[:-2])})
+        prior = disk.read(disk.INSTALLED, {})
+        local = h.CONF/'mcpcube-local.php'
+        disk.save(disk.INSTALLED, {'version':version, 'files':disk.manifest(CODE[:-2]),
+                  'adopted_local':disk.digest(local) if local in files else prior.get('adopted_local')})
     result = transaction(site, current, [*CODE, h.CONFIG, *files], apply, fresh, not fresh)
     (disk.STATE/'initializing').unlink(missing_ok=True)
     return result

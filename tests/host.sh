@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 web=$1
 [[ $web == nginx || $web == apache2 ]]
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 update-alternatives --set php /usr/bin/php8.3
 systemctl start mariadb cron php8.3-fpm
 mariadb -e "CREATE DATABASE rc_test; CREATE USER 'rc_test'@'localhost' IDENTIFIED BY 'dummy'; GRANT ALL ON rc_test.* TO 'rc_test'@'localhost'"
@@ -83,6 +83,44 @@ done
 roundcube-mcp doctor
 roundcube-mcp backup
 roundcube-mcp configure --stage 4 --downloads all --yes
+# Simulate only the remote transport. Use real signatures, services and rollback.
+version=$(cat plugins/mcpcube/VERSION)
+python3 - "$dir" <<'PYTEST'
+from pathlib import Path
+import json
+p=Path("compatibility.json")
+meta=json.loads(p.read_bytes())
+major,minor,patch=meta["version"].split(".")
+meta["version"]=f"{major}.{minor}.{int(patch)+1}"
+p.write_text(json.dumps(meta))
+Path("plugins/mcpcube/VERSION").write_text(meta["version"]+"\n")
+PYTEST
+next=$(cat plugins/mcpcube/VERSION)
+python3 scripts/package.py "v$next" "$dir/next"
+minisign -Sm "$dir/next/SHA256SUMS" -s "$dir/key"
+sha256sum /etc/roundcube/{mcpcube.key,mcpcube-stage,mcpcube-downloads,mcpcube-policy.php} > "$dir/preserved"
+python3 -IB - "$dir/next" "$next" <<'PYTEST'
+import sys,shutil,json
+from pathlib import Path
+sys.path.insert(0,'/usr/local/lib/roundcube-mcp/cli')
+import main,releases
+assets=Path(sys.argv[1])
+version=sys.argv[2]
+def fetch(url,dest,*args):
+    if url.startswith('https://api.github.com/'):
+        dest.write_text(json.dumps([{'draft':False,'prerelease':False,'tag_name':'v'+version}]))
+    else:
+        shutil.copyfile(assets/dest.name,dest)
+releases.fetch=fetch
+for option in ('--dry-run','--yes'):
+    args=main.parser().parse_args(['update','--version',version,option])
+    result=main.dispatch(args)
+    assert result['available']==version
+PYTEST
+roundcube-mcp version | grep -Fx "version = $next"
+roundcube-mcp rollback --yes
+roundcube-mcp version | grep -Fx "version = $version"
+sha256sum --quiet -c "$dir/preserved"
 roundcube-mcp auto-update configure --time 03:00 --delay 30
 roundcube-mcp auto-update enable
 systemctl is-active roundcube-mcp-update.timer

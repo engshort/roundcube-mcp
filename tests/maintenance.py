@@ -111,6 +111,30 @@ class Maintenance(unittest.TestCase):
         self.assertTrue(h.FACTOR.exists() and h.KEY.read_bytes()==key)
         self.assertIn(d.FACTOR_LINE,h.RC_CONFIG.read_text())
 
+    def test_adoption(self):
+        for plugin in (h.MCP,h.FACTOR):
+            shutil.copytree(self.tree/'plugins'/plugin.name,plugin)
+        (h.MCP/'VERSION').write_text('2.0.0')
+        h.KEY.write_bytes(d.base64.b64encode(b'a'*32))
+        h.POLICY.write_text('configured')
+        for path, value in zip(d.FLAGS,['4','all','pilot@example.test']):
+            path.write_text(value)
+        profile = self.root/'adoption.json'
+        local = self.root/'mcpcube-local.php'
+        local.write_text('<?php return [];')
+        disk.save(profile, {'plugins':{p.name:disk.digest(p) for p in (h.MCP,h.FACTOR)},
+                            'policy':disk.digest(h.POLICY),'local':disk.digest(local)})
+        with self.assertRaisesRegex(r.Error,'Unknown local changes'):
+            self.fresh()
+        result = self.cli('install --web nginx --yes --origin https://webmail.example.test '
+                          '--database roundcube --adopt '+str(profile))
+        self.assertEqual(d.FLAGS[0].read_text(),'4')
+        self.assertTrue((h.CONF/local.name).exists())
+        self.cli('rollback --yes '+result['backup'])
+        self.assertFalse(h.BIN.exists() or (h.CONF/local.name).exists())
+        self.assertEqual((h.MCP/'VERSION').read_text(),'2.0.0')
+        self.assertEqual(d.FLAGS[1].read_text(),'all')
+
     def test_failure_recovery(self):
         self.fresh('apache2')
         state = disk.read(disk.INSTALLED)
