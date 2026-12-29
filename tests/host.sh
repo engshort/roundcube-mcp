@@ -14,7 +14,7 @@ mariadb rc_test </var/lib/roundcube/SQL/mysql.initial.sql
 cat >/etc/roundcube/config.inc.php <<'PHP'
 <?php
 $config['db_dsnw'] = 'mysql://rc_test:dummy@localhost/rc_test';
-$config['imap_host'] = '127.0.0.1:1143';
+$config['imap_host'] = 'ssl://webmail.example.test:1993';
 $config['plugins'] = [];
 $config['des_key'] = trim(file_get_contents('/etc/roundcube/test.key'));
 $config['language'] = 'en_US';
@@ -148,12 +148,18 @@ install -d -o nobody -g nogroup /var/tmp/rc-browser
 cat >/etc/dovecot/dovecot.conf <<'DOVE'
 protocols = imap
 listen = 127.0.0.1
-ssl = no
-disable_plaintext_auth = no
+ssl = required
+ssl_cert = </usr/local/share/ca-certificates/roundcube-test.crt
+ssl_key = </etc/ssl/private/roundcube-test.key
+disable_plaintext_auth = yes
 mail_location = maildir:~/Maildir
 service imap-login {
   inet_listener imap {
-    port = 1143
+    port = 0
+  }
+  inet_listener imaps {
+    port = 1993
+    ssl = yes
   }
 }
 passdb {
@@ -166,7 +172,11 @@ userdb {
 }
 DOVE
 systemctl start dovecot
-runuser -u runner -- env NODE_PATH="$BROWSER_TEST/node_modules" node tests/browser.js
+if ! runuser -u runner -- env NODE_PATH="$BROWSER_TEST/node_modules" node tests/browser.js; then
+    # Show execution errors on this synthetic machine without session or OAuth data.
+    grep -hE 'PHP (Fatal|Warning)|SQL Error' /var/log/roundcube/errors* /var/log/nginx/error.log /var/log/apache2/error.log 2>/dev/null | cut -d, -f1 | tail -10 || true
+    exit 1
+fi
 roundcube-mcp uninstall --yes
 test -f /etc/roundcube/mcpcube.key
 test -d /var/lib/roundcube/plugins/twofactor_gauthenticator

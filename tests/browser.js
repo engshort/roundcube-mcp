@@ -56,7 +56,7 @@ const otp = secret => execFileSync('php', ['-r',
         await click('Rename');
         await page.getByText('Desktop',{exact:true}).waitFor();
         await cdp.send('WebAuthn.removeVirtualAuthenticator',first);
-        await add();
+        const second = await add();
         await click('Add passkey');
         await page.fill('.rc-entry','Phone');
         await click('Add passkey');
@@ -80,7 +80,7 @@ const otp = secret => execFileSync('php', ['-r',
         await page.waitForURL(redirect+'**');
         assert.ok(new URL(page.url()).searchParams.get('code'));
         console.log('OK OAuth consent after WebAuthn');
-        await cdp.send('WebAuthn.disable');
+        await cdp.send('WebAuthn.setAutomaticPresenceSimulation', {authenticatorId:second.authenticatorId,enabled:false});
         await page.setViewportSize({width:375,height:720});
         await login(origin);
         await click('Use Authenticator instead');
