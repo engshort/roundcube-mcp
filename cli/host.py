@@ -202,7 +202,7 @@ def check_source(tree):
         root = tree/'plugins'/name
         require(disk.digest(root) and (root/(name + '.php')).is_file(), 'Missing plugin ' + name)
         for file in root.rglob('*'):
-            if file.suffix in ('.inc', '.php') and 'vendor' not in file.parts:
+            if file.suffix in ('.inc', '.php'):
                 run(['php', '-l', file])
     subprocess.run(['sha256sum', '--quiet', '-c', tree/'scripts/2fa.sha256'],
                    cwd=tree/'plugins/twofactor_gauthenticator', check=True, capture_output=True)
