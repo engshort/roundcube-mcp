@@ -9,13 +9,28 @@ final class mcpcube_policy
         if ($policy === null) {
             $file = RCUBE_CONFIG_DIR . 'mcpcube-policy.php';
             $policy = is_readable($file) ? require $file : [];
+            $local = RCUBE_CONFIG_DIR . 'mcpcube-local.php';
+            if (is_file($local)) {
+                $settings = require $local;
+                $policy = array_replace($policy, array_intersect_key($settings, array_flip([
+                    'server_name', 'imap_routes', 'imap_routes_ignore_case', 'download_pilot',
+                ])));
+            }
         }
         return $policy;
     }
 
     public static function imapHost(string $username, string $default): string
     {
-        return self::config()['imap_routes'][$username] ?? $default;
+        $policy = self::config();
+        if (isset($policy['imap_routes'][$username])) return $policy['imap_routes'][$username];
+        // Case folding is opt-in for routes matching a case-insensitive login hook.
+        return $policy['imap_routes_ignore_case'][strtolower($username)] ?? $default;
+    }
+
+    public static function serverName(): string
+    {
+        return self::config()['server_name'] ?? 'Roundcube Mail';
     }
 
     public static function downloadPilot(string $username): bool

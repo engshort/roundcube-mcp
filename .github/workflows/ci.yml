@@ -6,6 +6,7 @@ on:
     branches: [main]
   merge_group:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -31,7 +32,7 @@ jobs:
       - name: Install check tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git nginx nodejs php-cli python3-yaml
+          apt-get install -y --no-install-recommends ca-certificates git nginx apache2 nodejs php-cli python3-yaml shellcheck gitleaks
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
@@ -45,10 +46,16 @@ jobs:
           tracked_files '*.sh' | xargs -0 -r -n1 bash -n
           tracked_files '*.js' | xargs -0 -r -n1 node --check
           tracked_files '*.py' | xargs -0 -r python3 -m py_compile
+      - name: Check shell code and secrets
+        run: |
+          shellcheck -S error install.sh cli/roundcube-mcp scripts/*.sh
+          gitleaks detect --no-git --redact --source .
       - name: Verify required check names
         run: python3 tests/ci.py
       - name: Validate the example server configuration
-        run: bash tests/nginx.sh
+        run: |
+          bash tests/nginx.sh
+          bash tests/apache.sh
 
   integration:
     name: Roundcube integration
@@ -62,7 +69,7 @@ jobs:
           apt-get install -y --no-install-recommends debconf
           echo 'roundcube-core roundcube/dbconfig-install boolean false' | debconf-set-selections
           apt-get install -y --no-install-recommends \
-            ca-certificates git openssl python3 util-linux \
+            ca-certificates git openssl python3 util-linux minisign \
             php-cli php-fpm php-curl php-gd php-mbstring php-xml php-zip \
             roundcube-core roundcube-plugins roundcube-sqlite3 \
             mariadb-client-core mariadb-server-core dovecot-sieve
@@ -79,4 +86,8 @@ jobs:
       - name: Verify and prepare two-factor dependencies
         run: bash scripts/prepare-2fa.sh .ci-2fa
       - name: Run offline tests and rehearse upgrade and rollback
-        run: bash install.sh --test
+        run: |
+          bash install.sh --test
+          bash tests/continuity.sh
+          python3 -B tests/maintenance.py
+          bash tests/signatures.sh

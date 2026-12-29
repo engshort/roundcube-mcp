@@ -12,7 +12,7 @@ final class mcpcube_plugin_tools
         $limit = ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'default' => 10];
         $offset = ['type' => 'integer', 'minimum' => 0, 'maximum' => 1000000, 'default' => 0];
         $page = ['folder' => $folder, 'limit' => $limit];
-        self::register($server, 'list_mail_folders', 'List subscribed folders in the connected Roundcube Mail account with total and unread message counts.',
+        self::register($server, 'list_mail_folders', 'List subscribed folders in the connected ' . mcpcube_policy::serverName() . ' account with total and unread message counts.',
             [], [], fn($mail, $args) => ['folders' => $mail->listFolders()]);
         self::register($server, 'list_messages', 'List message headers and flags in one folder, newest first. Offset counts messages to skip. No message bodies are included.',
             $page + ['offset' => $offset], [], fn($mail, $args) => ['messages' => $mail->listMessages($args['folder'], $args['limit'], $args['offset'])]);

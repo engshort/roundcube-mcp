@@ -1,0 +1,13 @@
+[Unit]
+Description=Install compatible signed Roundcube MCP updates
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/roundcube-mcp/automatic
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/roundcube-mcp auto-update run
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+TimeoutStartSec=20min

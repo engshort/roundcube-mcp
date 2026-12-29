@@ -3,6 +3,14 @@ set -euo pipefail
 umask 077
 cd -- "$(dirname -- "$0")"
 unset ROUNDCUBE_CONFIG_DIR ROUNDCUBE_ROOT
+if [[ $# == 0 || $1 == --install || $1 == --help ]]; then
+    export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+    if [[ ${1:-} == --install ]]; then shift; fi
+    if [[ ${1:-} == --recover ]]; then
+        exec /usr/bin/python3 -I -B cli/main.py rollback
+    fi
+    exec /usr/bin/python3 -I -B cli/main.py install "$@"
+fi
 die() { echo "$*" >&2; exit 1; }
 plugin=/var/lib/roundcube/plugins/mcpcube
 stage=/etc/roundcube/mcpcube-stage
@@ -90,6 +98,7 @@ case "$*" in
     *) die 'Använd --test, --check-live, --upgrade /PATH/TO/OLD/PLUGIN, --stage 0–4 eller --rollback KATALOG.' ;;
 esac
 [[ $EUID -eq 0 ]] || die "Root required."
+[[ ! -e /var/lib/roundcube-mcp/installed.json ]] || die "Use roundcube-mcp on a managed installation."
 exec 9>/run/lock/mcpcube-upgrade.lock
 flock -n 9 || die 'En annan installation pågår.'
 if [[ $1 == --stage ]]; then

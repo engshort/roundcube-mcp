@@ -95,7 +95,7 @@ final class mcpcube_mcp_server
             'instructions' => mcpcube_tools::CONFIRM,
             'serverInfo' => [
                 'name' => (string) $rcmail->config->get('mcpcube_server_name', 'MCPcube'),
-                'version' => '2.0.0',
+                'version' => trim(file_get_contents(__DIR__ . '/../VERSION')),
             ],
         ];
     }

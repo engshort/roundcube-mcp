@@ -1,7 +1,7 @@
 <?php
 $config = [
     'mcpcube_public_url' => mcpcube_policy::origin(),
-    'mcpcube_server_name' => 'Roundcube Mail',
+    'mcpcube_server_name' => mcpcube_policy::serverName(),
     'mcpcube_available_scopes' => mcpcube_scopes::available(),
     'mcpcube_default_scopes' => ['mail.read'],
     'mcpcube_token_ttl' => mcpcube_policy::lifetime(),

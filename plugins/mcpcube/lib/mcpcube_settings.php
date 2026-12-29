@@ -100,10 +100,10 @@ final class mcpcube_settings
                 <li><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer"><?= $t('chatgptopen') ?> ↗</a>
                   <?= $t('chatgptadd') ?>
                 </li>
-                <li><?= $t('chatgpturl') ?><?= $command($add) ?></li>
+                <li><?= $t('chatgpturl', mcpcube_policy::serverName()) ?><?= $command($add) ?></li>
                 <li><?= $t('chatgptauth') ?></li>
                 <li><?= $t('consent') ?></li>
-                <li><?= $t('chatgpttry') ?><div class="mcp-example"><?= $t('chatgptexample') ?></div></li>
+                <li><?= $t('chatgpttry', mcpcube_policy::serverName()) ?><div class="mcp-example"><?= $t('chatgptexample') ?></div></li>
               </ol>
             <?php else: ?>
               <?php if ($id === 'codex'): ?>
