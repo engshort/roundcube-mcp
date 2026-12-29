@@ -32,6 +32,8 @@ TABLES = {
     'oauth_codes': 'id code_hash request_id client_id redirect_uri code_challenge scope access_ciphertext access_expires expires used',
     'operations': 'op_id account_id tool fingerprint outcome receipt created_at',
     'audit_log': 'account_id agent_id tool op_id outcome created_at',
+    'passkeys': 'credential_hash user_id enrollment label record_json revision created_at last_used',
+    'challenges': 'challenge_hash expires',
 }
 
 
@@ -113,7 +115,10 @@ def health(site, enabled=True):
         meta = json.loads(body)
         require(status == 200 and meta.get('resource') == origin + '/mcp/abeon'
                 and meta.get('scopes_supported') == scopes, 'Unexpected OAuth metadata.')
-    require(len(schema(site)) == len(TABLES), 'Incomplete MCP schema.')
+    expected = 9 if (FACTOR/'Passkeys.php').is_file() else 7
+    require(len(schema(site)) >= expected, 'Incomplete MCP schema.')
+    if expected == 9:
+        run(['php', '-r', 'require $argv[1]; RoundcubePasskeys::serializer();', FACTOR/'Passkeys.php'])
 
 
 def syntax(site):
@@ -166,13 +171,13 @@ def dump(site, file):
 
 def migrate(site, tree):
     present = schema(site)
-    require(len(present) in (0, 5, 7) and present == ['mcpcube_' + t for t in TABLES][:len(present)],
+    require(len(present) in (0, 5, 7, 8, 9) and present == ['mcpcube_' + t for t in TABLES][:len(present)],
             'Partial migration detected. Check the schema before retrying.', 4)
     if not present:
         sql(site, (tree/'mysql.initial.sql').read_text())
     if len(present) < 7:
         sql(site, (tree/'migration-002.sql').read_text())
-    require(len(schema(site)) == 7, 'Migration incomplete.')
+    require(len(schema(site)) >= 7, 'Migration incomplete.')
     # MariaDB DDL can commit each statement. Record only verified completed steps.
     journal = disk.STATE/'schema.json'
     completed = disk.read(journal, {'completed':[1, 2]})['completed']
@@ -197,7 +202,7 @@ def check_source(tree):
         root = tree/'plugins'/name
         require(disk.digest(root) and (root/(name + '.php')).is_file(), 'Missing plugin ' + name)
         for file in root.rglob('*'):
-            if file.suffix in ('.inc', '.php'):
+            if file.suffix in ('.inc', '.php') and 'vendor' not in file.parts:
                 run(['php', '-l', file])
     subprocess.run(['sha256sum', '--quiet', '-c', tree/'scripts/2fa.sha256'],
                    cwd=tree/'plugins/twofactor_gauthenticator', check=True, capture_output=True)

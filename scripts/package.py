@@ -17,6 +17,19 @@ require(sys.argv[1] == 'v'+version and version == (root/'plugins/mcpcube/VERSION
 out = Path(sys.argv[2]).resolve()
 out.mkdir(parents=True, exist_ok=True)
 paths = set((root/'scripts/distribution.txt').read_text().splitlines())
+vendor = root/'plugins/twofactor_gauthenticator/vendor'
+require((vendor/'autoload.php').is_file(), 'Run scripts/prepare-webauthn.sh before packaging.')
+installed = json.loads((vendor/'composer/installed.json').read_bytes())['packages']
+locked = json.loads((root/'scripts/webauthn/composer.lock').read_bytes())['packages']
+def versions(packages):
+    return {p['name']:p['source']['reference'] for p in packages}
+require(versions(installed) == versions(locked), 'WebAuthn distribution differs from lock.')
+for directory in ['composer', *versions(locked)]:
+    for source in (vendor/directory).rglob('*'):
+        if source.is_file() and (source.suffix in ('.php', '.json') or source.name.startswith('LICENSE')):
+            paths.add(str(source.relative_to(root)))
+paths.add(str((vendor/'autoload.php').relative_to(root)))
+require(len(paths) < 4000, 'Release exceeds previous installer entry budget.')
 for line in (root/'scripts/2fa.sha256').read_text().splitlines():
     sha, relative = line.split()
     path = 'plugins/twofactor_gauthenticator/' + relative

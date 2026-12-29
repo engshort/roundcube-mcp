@@ -10,7 +10,7 @@ mariadb-install-db --no-defaults --user="$(id -un)" --tmpdir="$dir" --datadir="$
     echo 'CREATE DATABASE roundcube;'
     echo 'USE roundcube;'
     echo 'CREATE TABLE users (user_id INT UNSIGNED PRIMARY KEY) ENGINE=InnoDB;'
-    cat mysql.initial.sql migration-002.sql migration-002.sql
+    cat mysql.initial.sql migration-002.sql migration-002.sql migration-003.sql migration-003.sql migration-003.check.sql
     echo "INSERT INTO mcpcube_operations VALUES ('test',1,'send_draft','f','done','encrypted',1);"
     cat cleanup.sql
 } | mariadbd --no-defaults --user="$(id -un)" --tmpdir="$dir" --datadir="$dir/db" --skip-networking --bootstrap >"$dir/test.log" 2>&1 || { tail "$dir/test.log"; exit 1; }

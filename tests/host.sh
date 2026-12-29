@@ -14,10 +14,15 @@ mariadb rc_test </var/lib/roundcube/SQL/mysql.initial.sql
 cat >/etc/roundcube/config.inc.php <<'PHP'
 <?php
 $config['db_dsnw'] = 'mysql://rc_test:dummy@localhost/rc_test';
-$config['imap_host'] = 'ssl://127.0.0.1:993';
+$config['imap_host'] = '127.0.0.1:1143';
 $config['plugins'] = [];
-$config['des_key'] = bin2hex(random_bytes(12));
+$config['des_key'] = trim(file_get_contents('/etc/roundcube/test.key'));
+$config['language'] = 'en_US';
+$config['skin'] = 'elastic';
 PHP
+openssl rand -hex 12 > /etc/roundcube/test.key
+chown root:www-data /etc/roundcube/test.key
+chmod 0640 /etc/roundcube/test.key
 chmod 0640 /etc/roundcube/config.inc.php
 chown root:www-data /etc/roundcube/config.inc.php
 crt=/usr/local/share/ca-certificates/roundcube-test.crt
@@ -136,6 +141,32 @@ roundcube-mcp auto-update enable
 systemctl is-active roundcube-mcp-update.timer
 roundcube-mcp auto-update disable
 roundcube-mcp auto-update run --json | grep -q disabled
+# Only loopback and synthetic accounts on the disposable runner.
+echo '127.0.0.1 webmail.example.test' >> /etc/hosts
+systemctl stop dovecot
+install -d -o nobody -g nogroup /var/tmp/rc-browser
+cat >/etc/dovecot/dovecot.conf <<'DOVE'
+protocols = imap
+listen = 127.0.0.1
+ssl = no
+disable_plaintext_auth = no
+mail_location = maildir:~/Maildir
+service imap-login {
+  inet_listener imap {
+    port = 1143
+  }
+}
+passdb {
+  driver = static
+  args = password=fixture-only
+}
+userdb {
+  driver = static
+  args = uid=nobody gid=nogroup home=/var/tmp/rc-browser
+}
+DOVE
+systemctl start dovecot
+runuser -u runner -- env NODE_PATH="$BROWSER_TEST/node_modules" node tests/browser.js
 roundcube-mcp uninstall --yes
 test -f /etc/roundcube/mcpcube.key
 test -d /var/lib/roundcube/plugins/twofactor_gauthenticator

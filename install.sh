@@ -143,6 +143,7 @@ cp -a /etc/roundcube/mcpcube-policy.php "$backup/"
 mariadb-dump --protocol=socket --single-transaction roundcube mcpcube_agents mcpcube_device_codes mcpcube_oauth_clients mcpcube_oauth_requests mcpcube_oauth_codes > "$backup/grants.sql"
 prepare_plugin "$backup/previous"
 mariadb --protocol=socket roundcube < migration-002.sql
+mariadb --protocol=socket roundcube < migration-003.sql
 trap finish EXIT
 trap 'exit 1' INT TERM
 exchange "$plugin" "$backup/previous"

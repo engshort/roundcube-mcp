@@ -30,12 +30,11 @@ jobs:
           sudo apt-get update -qq
           echo 'roundcube-core roundcube/dbconfig-install boolean false' | sudo debconf-set-selections
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            mariadb-server mariadb-client cron minisign php8.3-cli php8.3-fpm php8.3-mysql \
+            dovecot-imapd mariadb-server mariadb-client cron minisign php8.3-cli php8.3-fpm php8.3-mysql \
             php8.3-curl php8.3-mbstring php8.3-xml php8.3-zip roundcube-core roundcube-mysql ${{ matrix.web }}
-      - name: Exercise packaged installer and real services
-        run: sudo env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash tests/host.sh ${{ matrix.web }}
-      - name: Resolve PHP 8.2 compatible WebAuthn dependency lock for review
-        working-directory: scripts/webauthn
+      - name: Build WebAuthn runtime
         run: |
-          composer update --no-install --no-plugins --no-scripts --no-interaction
-          gzip -nc composer.lock | base64 -w 700 | sed 's/^/LOCKDATA /'
+          bash scripts/prepare-webauthn.sh
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit playwright-core@1.55.0
+      - name: Exercise packaged installer and real services
+        run: sudo env BROWSER_TEST="$RUNNER_TEMP/browser" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash tests/host.sh ${{ matrix.web }}

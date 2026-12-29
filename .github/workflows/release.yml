@@ -26,6 +26,7 @@ jobs:
       - run: |
           git merge-base --is-ancestor HEAD origin/main
           bash scripts/prepare-2fa.sh .ci-2fa
+          bash scripts/prepare-webauthn.sh
           python3 scripts/package.py "$GITHUB_REF_NAME" dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
