@@ -34,3 +34,8 @@ jobs:
             php8.3-curl php8.3-mbstring php8.3-xml php8.3-zip roundcube-core roundcube-mysql ${{ matrix.web }}
       - name: Exercise packaged installer and real services
         run: sudo env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash tests/host.sh ${{ matrix.web }}
+      - name: Resolve PHP 8.2 compatible WebAuthn dependency lock for review
+        working-directory: scripts/webauthn
+        run: |
+          composer update --no-install --no-plugins --no-scripts --no-interaction
+          gzip -nc composer.lock | base64 -w 700 | sed 's/^/LOCKDATA /'
