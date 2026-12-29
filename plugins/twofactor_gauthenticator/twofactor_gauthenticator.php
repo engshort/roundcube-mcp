@@ -192,7 +192,12 @@ class twofactor_gauthenticator extends rcube_plugin
 
     private function fail(): never
     {
-        $this->__registerFailedAttempt();
+        $delay = $this->__registerFailedAttempt();
+        if (!$this->__isLockedOut()) {
+            // A read-only log directory must not allow unlimited retries in this session.
+            $this->__exitSession();
+        }
+        header('Retry-After: ' . $delay);
         $this->reply(['error'=>'invalid'], 403);
     }
 
@@ -264,6 +269,7 @@ class twofactor_gauthenticator extends rcube_plugin
         $app = rcmail::get_instance();
         $recovery = ($_SESSION['rc_factor_method'] ?? '') === 'recovery';
         if ($active && (($_SESSION['rc_factor_time'] ?? 0) < time()-300
+            || ($_SESSION['rc_factor_time'] ?? 0) !== ($_SESSION['twofactor_gauthenticator_2FA_login'] ?? null)
             || ($recovery && !in_array($op, ['setup','activate'], true)))) {
             $this->reply(['error'=>'reauth'], 403);
         }
@@ -492,8 +498,11 @@ class twofactor_gauthenticator extends rcube_plugin
         if (!isset($_SESSION['twofactor_gauthenticator_2FA_login'])) {
             return false;
         }
-        return $_SESSION['twofactor_gauthenticator_2FA_login']
-            >= $_SESSION['twofactor_gauthenticator_login'];
+        $login = $_SESSION['twofactor_gauthenticator_login'];
+        $verified = $_SESSION['twofactor_gauthenticator_2FA_login'];
+        return (int)($_SESSION['user_id'] ?? 0) === (int)rcmail::get_instance()->user->ID
+            && is_int($login) && is_int($verified) && !empty($_SESSION['login_time'])
+            && $login >= $_SESSION['login_time'] - 1 && $verified >= $login;
     }
 
     /**

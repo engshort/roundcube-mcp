@@ -78,7 +78,12 @@ install -d -m 0755 /etc/roundcube-mcp
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 minisign -G -W -p /etc/roundcube-mcp/release.pub -s "$dir/key" >/dev/null
-python3 scripts/package.py "v$(cat plugins/mcpcube/VERSION)" "$dir"
+if [[ $web == nginx ]]; then
+    bash .ci-previous/scripts/prepare-2fa.sh .ci-2fa
+    python3 .ci-previous/scripts/package.py v2.1.0 "$dir"
+else
+    python3 scripts/package.py "v$(cat plugins/mcpcube/VERSION)" "$dir"
+fi
 minisign -Sm "$dir/SHA256SUMS" -s "$dir/key"
 for pass in 1 2; do
     echo "Install pass $pass"
@@ -99,8 +104,11 @@ PYTEST
 roundcube-mcp backup
 roundcube-mcp configure --stage 4 --downloads all --yes
 # Simulate only the remote transport. Use real signatures, services and rollback.
-version=$(cat plugins/mcpcube/VERSION)
-python3 - "$dir" <<'PYTEST'
+if [[ $web == nginx ]]; then
+    version=2.1.0
+else
+    version=$(cat plugins/mcpcube/VERSION)
+    python3 - "$dir" <<'PYTEST'
 from pathlib import Path
 import json
 p=Path("compatibility.json")
@@ -110,10 +118,12 @@ meta["version"]=f"{major}.{minor}.{int(patch)+1}"
 p.write_text(json.dumps(meta))
 Path("plugins/mcpcube/VERSION").write_text(meta["version"]+"\n")
 PYTEST
+fi
 next=$(cat plugins/mcpcube/VERSION)
 python3 scripts/package.py "v$next" "$dir/next"
 minisign -Sm "$dir/next/SHA256SUMS" -s "$dir/key"
 sha256sum /etc/roundcube/{mcpcube.key,mcpcube-stage,mcpcube-downloads,mcpcube-policy.php} > "$dir/preserved"
+roundcube-mcp auto-update enable
 python3 -IB - "$dir/next" "$next" <<'PYTEST'
 import sys,shutil,json
 from pathlib import Path
@@ -127,14 +137,13 @@ def fetch(url,dest,*args):
     else:
         shutil.copyfile(assets/dest.name,dest)
 releases.fetch=fetch
-for option in ('--dry-run','--yes'):
-    args=main.parser().parse_args(['update','--version',version,option])
+for command in (['update','--version',version,'--dry-run'], ['auto-update','run']):
+    args=main.parser().parse_args(command)
     result=main.dispatch(args)
     assert result['available']==version
 PYTEST
 roundcube-mcp version | grep -Fx "version = $next"
-roundcube-mcp rollback --yes
-roundcube-mcp version | grep -Fx "version = $version"
+roundcube-mcp doctor
 sha256sum --quiet -c "$dir/preserved"
 roundcube-mcp auto-update configure --time 03:00 --delay 30
 roundcube-mcp auto-update enable
@@ -177,6 +186,13 @@ if ! runuser -u runner -- env NODE_PATH="$BROWSER_TEST/node_modules" node tests/
     grep -hE 'PHP (Fatal|Warning)|SQL Error' /var/log/roundcube/errors* /var/log/nginx/error.log /var/log/apache2/error.log 2>/dev/null | cut -d, -f1 | tail -10 || true
     exit 1
 fi
+state='SELECT SHA2(preferences,256) FROM users; SELECT COUNT(*) FROM mcpcube_passkeys; SELECT COUNT(*) FROM mcpcube_agents'
+mariadb -BN rc_test -e "$state" > "$dir/auth-state"
+roundcube-mcp rollback --yes
+roundcube-mcp version | grep -Fx "version = $version"
+roundcube-mcp doctor
+mariadb -BN rc_test -e "$state" | cmp "$dir/auth-state" -
+sha256sum --quiet -c "$dir/preserved"
 roundcube-mcp uninstall --yes
 test -f /etc/roundcube/mcpcube.key
 test -d /var/lib/roundcube/plugins/twofactor_gauthenticator

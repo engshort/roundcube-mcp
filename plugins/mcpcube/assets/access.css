@@ -18,6 +18,8 @@ html body .listing li.mcpcube-access > a::before {
   --rc-danger: #af2437;
   --rc-line: #d7e2e8;
   width: min(100%, 28rem);
+  overflow-y: auto;
+  min-height: 0;
   margin: 0 auto;
   padding: clamp(.6rem, 3vw, 1.6rem);
   box-sizing: border-box;

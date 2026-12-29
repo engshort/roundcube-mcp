@@ -25,6 +25,11 @@ const otp = secret => execFileSync('php', ['-r',
         isUserVerified:true, automaticPresenceSimulation:true
     }});
     const first = await add();
+    const callback = require('node:http').createServer((_request, response) => {
+        response.writeHead(200, {'Content-Type':'text/plain'});
+        response.end('Approved');
+    });
+    await new Promise(resolve => callback.listen(0, '127.0.0.1', resolve));
     const click = name => page.getByRole('button',{name,exact:true}).click();
     const login = async target => {
         await context.clearCookies();
@@ -65,7 +70,7 @@ const otp = secret => execFileSync('php', ['-r',
         await page.locator('.rc-key').first().getByText('Remove').click();
         await page.waitForFunction(()=>document.querySelectorAll('.rc-key').length===1);
         console.log('OK multiple credentials and removal');
-        const redirect = 'http://127.0.0.1:56789/callback';
+        const redirect = 'http://127.0.0.1:' + callback.address().port + '/callback';
         const client = await context.request.post(origin+'/oauth/register',
             {data:{redirect_uris:[redirect], client_name:'Browser fixture'}});
         assert.equal(client.status(),201);
@@ -75,10 +80,16 @@ const otp = secret => execFileSync('php', ['-r',
             code_challenge_method:'S256',code_challenge:crypto.createHash('sha256').update(verifier).digest('base64url')});
         await login(origin+'/oauth/authorize?'+query);
         await page.waitForSelector('#mcp-grant');
-        await page.route(redirect+'**', r=>r.fulfill({body:'approved'}));
         await page.click('button[value=approve]');
         await page.waitForURL(redirect+'**');
-        assert.ok(new URL(page.url()).searchParams.get('code'));
+        const code = new URL(page.url()).searchParams.get('code');
+        assert.ok(code);
+        const token = await context.request.post(origin+'/oauth/token', {form:{
+            grant_type:'authorization_code', client_id:query.get('client_id'), code, code_verifier:verifier,
+            redirect_uri:redirect, resource:origin+'/mcp/abeon'
+        }});
+        assert.equal(token.status(),200);
+        assert.equal((await token.json()).scope, 'mail.read');
         console.log('OK OAuth consent after WebAuthn');
         await cdp.send('WebAuthn.setAutomaticPresenceSimulation', {authenticatorId:second.authenticatorId,enabled:false});
         await page.setViewportSize({width:375,height:720});
@@ -102,5 +113,5 @@ const otp = secret => execFileSync('php', ['-r',
             await page.evaluate(()=>[document.title,document.querySelector('.rc-status')?.textContent,
                 document.querySelector('#message')?.textContent.slice(0,100),document.querySelector('body')?.className]));
         process.exitCode = 1;
-    } finally { await browser.close(); }
+    } finally { callback.close(); await browser.close(); }
 })().catch(err=>{console.error(err.name);process.exitCode=1;});

@@ -28,7 +28,10 @@ rcmail.addEventListener('init', () => {
     function page(title) {
         controller?.abort();
         root.replaceChildren();
-        element('h2', title).tabIndex = -1;
+        root.classList.remove('rc-manage');
+        const heading = element('h2', title);
+        heading.tabIndex = -1;
+        heading.focus();
         element('bdi', cfg.account, 'rc-account');
         if (cfg.client) element('p', t.client + ' ' + cfg.client, 'rc-client');
         status = element('div', '', 'rc-status');
@@ -79,7 +82,7 @@ rcmail.addEventListener('init', () => {
             await fn();
         } catch (e) {
             if (e.message === 'reauth') {
-                verify(() => run(fn), false, true);
+                verify(() => setTimeout(() => run(fn), 0), false, true);
             } else if (e.name !== 'AbortError' && e.name !== 'NotAllowedError') {
                 status.textContent = t[e.message] || t.failed;
             }

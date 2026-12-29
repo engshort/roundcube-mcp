@@ -24,6 +24,13 @@ jobs:
           ref: b6afa8f44b1fb005a5a5e3e49e468070899b206a
           path: .ci-2fa
           persist-credentials: false
+      - name: Check out the published 2.1.0 updater for the upgrade rehearsal
+        if: matrix.web == 'nginx'
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 4539c213a155b42e7e91f702a53120c4466a2890
+          path: .ci-previous
+          persist-credentials: false
       - name: Prepare disposable host
         run: |
           bash scripts/prepare-2fa.sh .ci-2fa
