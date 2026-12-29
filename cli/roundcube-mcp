@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+unset ROUNDCUBE_CONFIG_DIR ROUNDCUBE_ROOT PYTHONPATH PYTHONHOME
+exec /usr/bin/python3 -I -B /usr/local/lib/roundcube-mcp/cli/main.py "$@"

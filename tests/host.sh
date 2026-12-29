@@ -1,0 +1,131 @@
+#!/bin/bash
+# Provision a disposable GitHub-hosted Ubuntu runner. Never run on an existing site.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && $EUID == 0 ]]
+[[ ! -e /etc/roundcube/mcpcube.key && ! -e /etc/roundcube-mcp && ! -e /usr/local/bin/roundcube-mcp ]]
+cd "$(dirname "$0")/.."
+web=$1
+[[ $web == nginx || $web == apache2 ]]
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+update-alternatives --set php /usr/bin/php8.3
+systemctl start mariadb cron php8.3-fpm
+mariadb -e "CREATE DATABASE rc_test; CREATE USER 'rc_test'@'localhost' IDENTIFIED BY 'dummy'; GRANT ALL ON rc_test.* TO 'rc_test'@'localhost'"
+mariadb rc_test </var/lib/roundcube/SQL/mysql.initial.sql
+cat >/etc/roundcube/config.inc.php <<'PHP'
+<?php
+$config['db_dsnw'] = 'mysql://rc_test:dummy@localhost/rc_test';
+$config['imap_host'] = 'ssl://127.0.0.1:993';
+$config['plugins'] = [];
+$config['des_key'] = bin2hex(random_bytes(12));
+PHP
+chmod 0640 /etc/roundcube/config.inc.php
+chown root:www-data /etc/roundcube/config.inc.php
+crt=/usr/local/share/ca-certificates/roundcube-test.crt
+key=/etc/ssl/private/roundcube-test.key
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=webmail.example.test \
+    -addext subjectAltName=DNS:webmail.example.test -keyout "$key" -out "$crt" 2>/dev/null
+update-ca-certificates
+if [[ $web == nginx ]]; then
+    systemctl stop apache2 || true
+    cat >/etc/nginx/sites-available/webmail <<'NGINX'
+server {
+    listen 127.0.0.1:443 ssl;
+    server_name webmail.example.test;
+    root /var/lib/roundcube;
+    ssl_certificate /usr/local/share/ca-certificates/roundcube-test.crt;
+    ssl_certificate_key /etc/ssl/private/roundcube-test.key;
+    index index.php;
+    location = /index.php {
+        include fastcgi.conf;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+    }
+}
+NGINX
+    ln -s /etc/nginx/sites-available/webmail /etc/nginx/sites-enabled/
+else
+    systemctl stop nginx || true
+    echo 'Listen 127.0.0.1:443' >/etc/apache2/ports.conf
+    a2dissite 000-default || true
+    a2enmod ssl rewrite proxy_fcgi setenvif
+    a2enconf php8.3-fpm
+    cat >/etc/apache2/sites-available/webmail.conf <<'APACHE'
+<VirtualHost 127.0.0.1:443>
+    ServerName webmail.example.test
+    SSLEngine on
+    SSLCertificateFile /usr/local/share/ca-certificates/roundcube-test.crt
+    SSLCertificateKeyFile /etc/ssl/private/roundcube-test.key
+    DocumentRoot /var/lib/roundcube
+    CustomLog /dev/null combined
+    <Directory /var/lib/roundcube>
+        Options FollowSymLinks
+        Require all granted
+    </Directory>
+</VirtualHost>
+APACHE
+    a2ensite webmail
+    apache2ctl configtest
+fi
+if ! systemctl restart "$web"; then
+    journalctl -u "$web" -n 25 --no-pager
+    exit 1
+fi
+install -d -m 0755 /etc/roundcube-mcp
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+minisign -G -W -p /etc/roundcube-mcp/release.pub -s "$dir/key" >/dev/null
+python3 scripts/package.py "v$(cat plugins/mcpcube/VERSION)" "$dir"
+minisign -Sm "$dir/SHA256SUMS" -s "$dir/key"
+for pass in 1 2; do
+    echo "Install pass $pass"
+    bash "$dir/install.sh" --web "$web" --origin https://webmail.example.test \
+        --database rc_test --mailbox pilot@example.test --yes
+done
+roundcube-mcp doctor
+roundcube-mcp backup
+roundcube-mcp configure --stage 4 --downloads all --yes
+# Simulate only the remote transport. Use real signatures, services and rollback.
+version=$(cat plugins/mcpcube/VERSION)
+python3 - "$dir" <<'PYTEST'
+from pathlib import Path
+import json
+p=Path("compatibility.json")
+meta=json.loads(p.read_bytes())
+major,minor,patch=meta["version"].split(".")
+meta["version"]=f"{major}.{minor}.{int(patch)+1}"
+p.write_text(json.dumps(meta))
+Path("plugins/mcpcube/VERSION").write_text(meta["version"]+"\n")
+PYTEST
+next=$(cat plugins/mcpcube/VERSION)
+python3 scripts/package.py "v$next" "$dir/next"
+minisign -Sm "$dir/next/SHA256SUMS" -s "$dir/key"
+sha256sum /etc/roundcube/{mcpcube.key,mcpcube-stage,mcpcube-downloads,mcpcube-policy.php} > "$dir/preserved"
+python3 -IB - "$dir/next" "$next" <<'PYTEST'
+import sys,shutil,json
+from pathlib import Path
+sys.path.insert(0,'/usr/local/lib/roundcube-mcp/cli')
+import main,releases
+assets=Path(sys.argv[1])
+version=sys.argv[2]
+def fetch(url,dest,*args):
+    if url.startswith('https://api.github.com/'):
+        dest.write_text(json.dumps([{'draft':False,'prerelease':False,'tag_name':'v'+version}]))
+    else:
+        shutil.copyfile(assets/dest.name,dest)
+releases.fetch=fetch
+for option in ('--dry-run','--yes'):
+    args=main.parser().parse_args(['update','--version',version,option])
+    result=main.dispatch(args)
+    assert result['available']==version
+PYTEST
+roundcube-mcp version | grep -Fx "version = $next"
+roundcube-mcp rollback --yes
+roundcube-mcp version | grep -Fx "version = $version"
+sha256sum --quiet -c "$dir/preserved"
+roundcube-mcp auto-update configure --time 03:00 --delay 30
+roundcube-mcp auto-update enable
+systemctl is-active roundcube-mcp-update.timer
+roundcube-mcp auto-update disable
+roundcube-mcp auto-update run --json | grep -q disabled
+roundcube-mcp uninstall --yes
+test -f /etc/roundcube/mcpcube.key
+test -d /var/lib/roundcube/plugins/twofactor_gauthenticator

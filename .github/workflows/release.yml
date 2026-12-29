@@ -1,0 +1,65 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+  installation:
+    uses: ./.github/workflows/installation.yml
+  package:
+    needs: [checks, installation]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: alexandregz/twofactor_gauthenticator
+          ref: b6afa8f44b1fb005a5a5e3e49e468070899b206a
+          path: .ci-2fa
+          persist-credentials: false
+      - run: |
+          git merge-base --is-ancestor HEAD origin/main
+          bash scripts/prepare-2fa.sh .ci-2fa
+          python3 scripts/package.py "$GITHUB_REF_NAME" dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: distribution
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: distribution
+          path: dist
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Sign verified checksums
+        working-directory: dist
+        env:
+          SIGNING_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f -- "$key"' EXIT
+          sha256sum --strict -c SHA256SUMS
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          unset SIGNING_KEY
+          minisign -Sm SHA256SUMS -s "$key"
+          minisign -Vm SHA256SUMS -P "$PUBLIC_KEY"
+      - name: Publish signed assets and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

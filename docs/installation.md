@@ -1,5 +1,7 @@
 # Installation and rollout
 
+For signed releases, start with the [CLI installer and recovery guide](maintenance.md). The manual instructions below also cover older source installations.
+
 ## Requirements
 
 These examples target Debian paths, Roundcube 1.6.22, PHP 8.4 with PHP-FPM, Nginx, MariaDB and a working HTTPS webmail installation. Start with a separate test environment. Back up the Roundcube database, plugin directories and configuration before changing them.

@@ -1,10 +1,30 @@
 # Roundcube MCP
 
+[![Release](https://img.shields.io/github/v/release/engshort/roundcube-mcp)](https://github.com/engshort/roundcube-mcp/releases)
+[![CI](https://github.com/engshort/roundcube-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/engshort/roundcube-mcp/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 MCP server for Roundcube Webmail with scoped OAuth access to email, drafts, attachments, contacts and Sieve filters.
 
 Run the Model Context Protocol server inside Roundcube. A user connects one mailbox, signs in with two-factor authentication and chooses what an assistant can do. The administrator controls which accounts and permissions are available. The example policy starts with an empty allowlist and read-only access.
 
 [Installation](docs/installation.md) · [Tool reference](docs/tools.md) · [CI checks](docs/ci.md) · [License](LICENSE)
+
+## Administrator quick start
+
+Follow the [signed installation guide](docs/maintenance.md#quick-start) to verify the public key, installer and archive before running any release code. Use a supported Debian or Ubuntu server with Roundcube, MariaDB and Nginx or Apache.
+
+```sh
+sudo bash install.sh
+sudo roundcube-mcp doctor
+roundcube-mcp check-update
+sudo roundcube-mcp update --dry-run
+sudo roundcube-mcp update
+```
+
+Enable unattended compatible updates with `sudo roundcube-mcp auto-update enable` after testing your site. They are off by default.
+
+[CLI and recovery](docs/maintenance.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ## What can I do?
 
