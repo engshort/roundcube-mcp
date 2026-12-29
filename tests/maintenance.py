@@ -1,6 +1,6 @@
 """Isolated filesystem + service doubles. No live services or accounts."""
 import io
-import json
+import sqlite3
 from pathlib import Path
 import shutil
 import sys
@@ -181,9 +181,13 @@ class Maintenance(unittest.TestCase):
             r.verify(archive,{archive.name:'0'*64})
 
     def test_schema(self):
+        db = sqlite3.connect(':memory:')
+        db.executescript((ROOT/'tests/fixture.sql').read_text())
+        db.executescript((ROOT/'migration-002.sql').read_text())
         rows = ['users\tuser_id']
-        for suffix, cols in h.TABLES.items():
-            rows.extend(f'mcpcube_{suffix}\t{col}' for col in cols.split())
+        for suffix in h.TABLES:
+            rows.extend(f'mcpcube_{suffix}\t{col[1]}' for col in db.execute(f'PRAGMA table_info(mcpcube_{suffix})'))
+        db.close()
         with patch.object(h,'sql',return_value='\n'.join(rows)):
             self.assertEqual(len(schema_impl(self.site)),7)
         with patch.object(h,'sql',return_value='\n'.join(rows[:-1])):

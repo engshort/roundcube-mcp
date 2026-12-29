@@ -28,8 +28,8 @@ TABLES = {
     'agents': 'id user_id credential_key token_hash imap_host label scopes created expires last_used revoked',
     'device_codes': 'id device_code user_code client_label requested_scopes status user_id created expires last_polled poll_interval oauth_request_id',
     'oauth_clients': 'client_id client_name redirect_uris created',
-    'oauth_requests': 'request_id client_id redirect_uri code_challenge state scope created expires',
-    'oauth_codes': 'code_hash user_id client_id redirect_uri code_challenge access_ciphertext access_expires expires used',
+    'oauth_requests': 'request_id client_id redirect_uri code_challenge state scope resource created expires',
+    'oauth_codes': 'id code_hash request_id client_id redirect_uri code_challenge scope access_ciphertext access_expires expires used',
     'operations': 'op_id account_id tool fingerprint outcome receipt created_at',
     'audit_log': 'account_id agent_id tool op_id outcome created_at',
 }
@@ -126,6 +126,9 @@ def reload(site, web=False):
         syntax(site)
         system('reload', site['web'])
     system('reload', site['fpm'])
+    # Let graceful workers retire before checking the new code.
+    import time
+    time.sleep(3)
 
 
 def sql(site, query):

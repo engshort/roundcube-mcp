@@ -44,6 +44,8 @@ NGINX
     ln -s /etc/nginx/sites-available/webmail /etc/nginx/sites-enabled/
 else
     systemctl stop nginx || true
+    echo 'Listen 127.0.0.1:443' >/etc/apache2/ports.conf
+    a2dissite 000-default || true
     a2enmod ssl rewrite proxy_fcgi setenvif
     a2enconf php8.3-fpm
     cat >/etc/apache2/sites-available/webmail.conf <<'APACHE'
@@ -61,8 +63,12 @@ else
 </VirtualHost>
 APACHE
     a2ensite webmail
+    apache2ctl configtest
 fi
-systemctl restart "$web"
+if ! systemctl restart "$web"; then
+    journalctl -u "$web" -n 25 --no-pager
+    exit 1
+fi
 install -d -m 0755 /etc/roundcube-mcp
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
