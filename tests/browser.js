@@ -67,8 +67,10 @@ const otp = secret => execFileSync('php', ['-r',
         await click('Add passkey');
         await page.locator('.rc-key').nth(1).waitFor();
         page.once('dialog', d=>d.accept());
-        await page.locator('.rc-key').first().getByText('Remove').click();
+        // Both keys can share a creation second, so order is not an identity.
+        await page.locator('.rc-key').filter({hasText:'Desktop'}).getByText('Remove').click();
         await page.waitForFunction(()=>document.querySelectorAll('.rc-key').length===1);
+        await page.locator('.rc-key').getByText('Phone',{exact:true}).waitFor();
         console.log('OK multiple credentials and removal');
         const redirect = 'http://127.0.0.1:' + callback.address().port + '/callback';
         const client = await context.request.post(origin+'/oauth/register',
