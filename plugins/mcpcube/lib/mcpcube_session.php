@@ -43,6 +43,28 @@ final class mcpcube_session
         return $args;
     }
 
+    public static function pendingClient(): string
+    {
+        $pending = $_SESSION[self::PENDING] ?? null;
+        if (!$pending || $pending['expires'] <= time() || !mcpcube_policy::onOrigin()) {
+            return '';
+        }
+        $app = rcmail::get_instance();
+        if (!mcpcube_policy::allowed((string)$app->user->get_username())) {
+            return '';
+        }
+        $row = (new mcpcube_device_flow())->find_pending_device_code($pending['code']);
+        return (string)($row['client_label'] ?? '');
+    }
+
+    public static function recent(): bool
+    {
+        $at = $_SESSION['rc_factor_time'] ?? null;
+        return self::verified() && is_int($at) && $at === $_SESSION['twofactor_gauthenticator_2FA_login']
+            && $at <= time() && $at >= time() - 300
+            && in_array($_SESSION['rc_factor_method'] ?? null, ['passkey', 'totp'], true);
+    }
+
     public static function requireVerified(): void
     {
         if (!self::verified()) {

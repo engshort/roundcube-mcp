@@ -191,7 +191,7 @@ def deploy(tree, site, current, files, fresh=False):
         marker = disk.STATE/'initializing'
         present = h.schema(site)
         require(not present or (marker.is_file() and marker.read_text() == site['database']
-                                and len(present) in (5,7) and h.sql(site, 'SELECT COUNT(*) FROM mcpcube_agents') == '0'),
+                                and len(present) in (5,7,8,9) and h.sql(site, 'SELECT COUNT(*) FROM mcpcube_agents') == '0'),
                 'Existing MCP tables need review.', 4)
     def apply():
         if fresh:

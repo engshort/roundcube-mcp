@@ -152,6 +152,20 @@ check(mcpcube_session::verified(), 'encrypted factor and verified session timest
 $_SESSION['twofactor_gauthenticator_2FA_login']--;
 check(!mcpcube_session::verified(), 'stale 2FA refused');
 $_SESSION['twofactor_gauthenticator_2FA_login']++;
+check(!mcpcube_session::recent(), 'pre-upgrade session must step up');
+$_SESSION['rc_factor_time']=$now;
+foreach (['totp', 'passkey', 'recovery'] as $method) {
+    $_SESSION['rc_factor_method']=$method;
+    check(mcpcube_session::recent() === ($method !== 'recovery'), $method.' consent policy');
+}
+$_SESSION['rc_factor_method']='passkey';
+foreach (['login_time','twofactor_gauthenticator_login','twofactor_gauthenticator_2FA_login','rc_factor_time'] as $field) {
+    $_SESSION[$field]=$now-301;
+}
+check(mcpcube_session::verified() && !mcpcube_session::recent(), 'five-minute limit independent of web session');
+foreach (['login_time','twofactor_gauthenticator_login','twofactor_gauthenticator_2FA_login','rc_factor_time'] as $field) {
+    $_SESSION[$field]=$now;
+}
 $long = mcpcube_policy::allUsers();
 $ttl = $long ? 7776000 : 3600;
 check(mcpcube_grant::terms($now) === [$ttl=>$now+$ttl], "grant cap in seconds: $ttl");

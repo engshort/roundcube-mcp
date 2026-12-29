@@ -102,13 +102,35 @@ class mcpcube extends rcube_plugin
 
     public function pair(): void
     {
-        mcpcube_session::requireVerified();
+        $app = rcmail::get_instance();
         if (!mcpcube_policy::allowed((string) rcmail::get_instance()->user->get_username())) {
             http_response_code(403);
             exit('Mailbox not enabled for MCP.');
         }
+        $flow = new mcpcube_device_flow();
+        if (!mcpcube_session::recent()) {
+            $post = $_SERVER['REQUEST_METHOD'] === 'POST';
+            $source = $post ? $_POST : $_GET;
+            $code = $source['_user_code'] ?? $source['user_code'] ?? '';
+            $factor = $app->plugins->get_plugin('twofactor_gauthenticator');
+            if (is_string($code) && preg_match('/^[A-Z0-9]{4}-[A-Z0-9]{4}$/D', $code)
+                && (!$post || $app->check_request(rcube_utils::INPUT_POST))
+                && $factor instanceof twofactor_gauthenticator && method_exists($factor, 'screen')
+                && ($row = $flow->find_pending_device_code($code))) {
+                // A stale POST is never replayed. Return to the original, still pending GET.
+                if ($post) {
+                    header('Location: ' . $app->url(['_task'=>'settings', '_action'=>self::PAIR_ACTION,
+                        '_user_code'=>$code], true), true, 303);
+                    exit;
+                }
+                $factor->screen($factor->hasActiveFactor() ? 'verify' : 'enroll', (string)$row['client_label']);
+            }
+            mcpcube_session::requireVerified();
+            http_response_code(403);
+            exit($app->gettext('invalidcode', 'mcpcube'));
+        }
         $this->include_stylesheet('assets/consent.css');
-        (new mcpcube_device_flow())->consent();
+        $flow->consent();
     }
 
     /** @param array<string, mixed> $args @return array<string, mixed> */

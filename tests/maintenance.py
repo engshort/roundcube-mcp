@@ -226,6 +226,10 @@ class Maintenance(unittest.TestCase):
         db.close()
         with patch.object(h,'sql',return_value='\n'.join(rows)):
             self.assertEqual(len(schema_impl(self.site)),7)
+        for name in ('passkeys', 'challenges'):
+            rows.extend(f'mcpcube_{name}\t{col}' for col in h.TABLES[name].split())
+        with patch.object(h,'sql',return_value='\n'.join(rows)):
+            self.assertEqual(len(schema_impl(self.site)),9)
         with patch.object(h,'sql',return_value='\n'.join(rows[:-1])):
             with self.assertRaisesRegex(r.Error,'Unexpected schema'):
                 schema_impl(self.site)

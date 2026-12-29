@@ -14,10 +14,15 @@ mariadb rc_test </var/lib/roundcube/SQL/mysql.initial.sql
 cat >/etc/roundcube/config.inc.php <<'PHP'
 <?php
 $config['db_dsnw'] = 'mysql://rc_test:dummy@localhost/rc_test';
-$config['imap_host'] = 'ssl://127.0.0.1:993';
+$config['imap_host'] = 'ssl://webmail.example.test:1993';
 $config['plugins'] = [];
-$config['des_key'] = bin2hex(random_bytes(12));
+$config['des_key'] = trim(file_get_contents('/etc/roundcube/test.key'));
+$config['language'] = 'en_US';
+$config['skin'] = 'elastic';
 PHP
+openssl rand -hex 12 > /etc/roundcube/test.key
+chown root:www-data /etc/roundcube/test.key
+chmod 0640 /etc/roundcube/test.key
 chmod 0640 /etc/roundcube/config.inc.php
 chown root:www-data /etc/roundcube/config.inc.php
 crt=/usr/local/share/ca-certificates/roundcube-test.crt
@@ -73,7 +78,12 @@ install -d -m 0755 /etc/roundcube-mcp
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 minisign -G -W -p /etc/roundcube-mcp/release.pub -s "$dir/key" >/dev/null
-python3 scripts/package.py "v$(cat plugins/mcpcube/VERSION)" "$dir"
+if [[ $web == nginx ]]; then
+    bash .ci-previous/scripts/prepare-2fa.sh .ci-2fa
+    python3 .ci-previous/scripts/package.py v2.1.0 "$dir"
+else
+    python3 scripts/package.py "v$(cat plugins/mcpcube/VERSION)" "$dir"
+fi
 minisign -Sm "$dir/SHA256SUMS" -s "$dir/key"
 for pass in 1 2; do
     echo "Install pass $pass"
@@ -94,8 +104,11 @@ PYTEST
 roundcube-mcp backup
 roundcube-mcp configure --stage 4 --downloads all --yes
 # Simulate only the remote transport. Use real signatures, services and rollback.
-version=$(cat plugins/mcpcube/VERSION)
-python3 - "$dir" <<'PYTEST'
+if [[ $web == nginx ]]; then
+    version=2.1.0
+else
+    version=$(cat plugins/mcpcube/VERSION)
+    python3 - "$dir" <<'PYTEST'
 from pathlib import Path
 import json
 p=Path("compatibility.json")
@@ -105,10 +118,12 @@ meta["version"]=f"{major}.{minor}.{int(patch)+1}"
 p.write_text(json.dumps(meta))
 Path("plugins/mcpcube/VERSION").write_text(meta["version"]+"\n")
 PYTEST
+fi
 next=$(cat plugins/mcpcube/VERSION)
 python3 scripts/package.py "v$next" "$dir/next"
 minisign -Sm "$dir/next/SHA256SUMS" -s "$dir/key"
 sha256sum /etc/roundcube/{mcpcube.key,mcpcube-stage,mcpcube-downloads,mcpcube-policy.php} > "$dir/preserved"
+roundcube-mcp auto-update enable
 python3 -IB - "$dir/next" "$next" <<'PYTEST'
 import sys,shutil,json
 from pathlib import Path
@@ -122,20 +137,62 @@ def fetch(url,dest,*args):
     else:
         shutil.copyfile(assets/dest.name,dest)
 releases.fetch=fetch
-for option in ('--dry-run','--yes'):
-    args=main.parser().parse_args(['update','--version',version,option])
+for command in (['update','--version',version,'--dry-run'], ['auto-update','run']):
+    args=main.parser().parse_args(command)
     result=main.dispatch(args)
     assert result['available']==version
 PYTEST
 roundcube-mcp version | grep -Fx "version = $next"
-roundcube-mcp rollback --yes
-roundcube-mcp version | grep -Fx "version = $version"
+roundcube-mcp doctor
 sha256sum --quiet -c "$dir/preserved"
 roundcube-mcp auto-update configure --time 03:00 --delay 30
 roundcube-mcp auto-update enable
 systemctl is-active roundcube-mcp-update.timer
 roundcube-mcp auto-update disable
 roundcube-mcp auto-update run --json | grep -q disabled
+# Only loopback and synthetic accounts on the disposable runner.
+echo '127.0.0.1 webmail.example.test' >> /etc/hosts
+systemctl stop dovecot
+install -d -o nobody -g nogroup /var/tmp/rc-browser
+cat >/etc/dovecot/dovecot.conf <<'DOVE'
+protocols = imap
+listen = 127.0.0.1
+ssl = required
+ssl_cert = </usr/local/share/ca-certificates/roundcube-test.crt
+ssl_key = </etc/ssl/private/roundcube-test.key
+disable_plaintext_auth = yes
+mail_location = maildir:~/Maildir
+service imap-login {
+  inet_listener imap {
+    port = 0
+  }
+  inet_listener imaps {
+    port = 1993
+    ssl = yes
+  }
+}
+passdb {
+  driver = static
+  args = password=fixture-only
+}
+userdb {
+  driver = static
+  args = uid=nobody gid=nogroup home=/var/tmp/rc-browser
+}
+DOVE
+systemctl start dovecot
+if ! runuser -u runner -- env NODE_PATH="$BROWSER_TEST/node_modules" node tests/browser.js; then
+    # Show execution errors on this synthetic machine without session or OAuth data.
+    grep -hE 'PHP (Fatal|Warning)|SQL Error' /var/log/roundcube/errors* /var/log/nginx/error.log /var/log/apache2/error.log 2>/dev/null | cut -d, -f1 | tail -10 || true
+    exit 1
+fi
+state='SELECT SHA2(preferences,256) FROM users; SELECT COUNT(*) FROM mcpcube_passkeys; SELECT COUNT(*) FROM mcpcube_agents'
+mariadb -BN rc_test -e "$state" > "$dir/auth-state"
+roundcube-mcp rollback --yes
+roundcube-mcp version | grep -Fx "version = $version"
+roundcube-mcp doctor
+mariadb -BN rc_test -e "$state" | cmp "$dir/auth-state" -
+sha256sum --quiet -c "$dir/preserved"
 roundcube-mcp uninstall --yes
 test -f /etc/roundcube/mcpcube.key
 test -d /var/lib/roundcube/plugins/twofactor_gauthenticator

@@ -234,7 +234,7 @@ final class mcpcube_device_flow
     }
 
     /** @return array<string, mixed>|null */
-    private function find_pending_device_code(string $userCode): ?array
+    public function find_pending_device_code(string $userCode): ?array
     {
         $db = rcmail::get_instance()->get_dbh();
         $table = $db->table_name('mcpcube_device_codes', true);

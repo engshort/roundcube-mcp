@@ -13,12 +13,14 @@ These examples target Debian paths, Roundcube 1.6.22, PHP 8.4 with PHP-FPM, Ngin
 
 ## Fresh installation
 
-1. Prepare the dependency files and run [the offline tests](../README.md#test-locally). Copy both prepared directories in `plugins/` to Roundcube's plugin directory. Use root-owned directories with mode 0755 and files with mode 0644. Keep the rest of the checkout outside the web root. If you already use a two-factor plugin, plan and test the integration before replacing anything.
+1. Prepare the dependency files (including `bash scripts/prepare-webauthn.sh` with Composer 2) and run [the offline tests](../README.md#test-locally). Copy both prepared directories in `plugins/` to Roundcube's plugin directory. Use root-owned directories with mode 0755 and files with mode 0644. Keep the rest of the checkout outside the web root. If you already use a two-factor plugin, plan and test the integration before replacing anything.
 2. On an existing Roundcube database with unprefixed tables, run the following once. Adjust the database name, user and authentication for your installation. The SQL, cron files and deployment helper assume no table prefix.
 
    ```sh
    mariadb roundcube < mysql.initial.sql
    mariadb roundcube < migration-002.sql
+   mariadb roundcube < migration-003.sql
+   mariadb roundcube < migration-003.check.sql  # expect 1
    ```
 
 3. Copy [mcpcube-policy.php](../config/mcpcube-policy.php) to `/etc/roundcube/`. Set `origin` to the lowercase HTTPS origin without a trailing slash or port. Add one test username to `mailboxes`. Put the same exact username on a line in `/etc/roundcube/mcpcube-2fa-enabled`. Keep `all_users` false during testing. The enrollment file must remain readable even in all-user mode.

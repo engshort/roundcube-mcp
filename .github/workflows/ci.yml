@@ -75,7 +75,7 @@ jobs:
           echo 'roundcube-core roundcube/dbconfig-install boolean false' | debconf-set-selections
           apt-get install -y --no-install-recommends \
             ca-certificates git openssl python3 util-linux minisign \
-            php-cli php-fpm php-curl php-gd php-mbstring php-xml php-zip \
+            composer php-cli php-fpm php-curl php-gd php-mbstring php-xml php-zip \
             roundcube-core roundcube-plugins roundcube-sqlite3 \
             mariadb-client-core mariadb-server-core dovecot-sieve
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -95,4 +95,5 @@ jobs:
           bash install.sh --test
           bash tests/continuity.sh
           python3 -B tests/maintenance.py
+          bash scripts/prepare-webauthn.sh
           bash tests/signatures.sh

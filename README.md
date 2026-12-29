@@ -45,9 +45,17 @@ The server exposes up to **37 tools across 11 OAuth scopes**. The rollout stage,
 
 Stages are cumulative. At stage 3, existing `mail.drafts` grants also gain forwarding and attachment editing. Users grant sending separately.
 
+## Sign in with a passkey
+
+Open **Settings → Security**, set up Authenticator and store the four single-use recovery codes somewhere safe. Choose **Add passkey** and name your device. Existing Authenticator users can add a passkey immediately. Roundcube still uses the mailbox password to connect to IMAP.
+
+After entering your password, confirm the passkey prompt or select **Use Authenticator instead**. Browsers without WebAuthn show the six-digit code field. A recovery code opens webmail so you can replace a lost authenticator. Replacing Authenticator removes the old passkeys and generates new recovery codes.
+
+New MCP connections require passkey or Authenticator verification within five minutes of approval. If prompted again, review the permissions before approving. Start a new connection if the ten-minute request expires. Existing connections keep their permissions and expiry.
+
 ## Connect a client
 
-After [installing the plugins](docs/installation.md), enroll in two-factor authentication and sign in again. Copy the HTTPS endpoint from Roundcube settings. For Codex, replace the example hostname and run
+After [installing the plugins](docs/installation.md), enable Authenticator in Security or complete setup when prompted during connection. Copy the HTTPS endpoint from Roundcube settings. For Codex, replace the example hostname and run
 
 ```sh
 codex mcp add mcpcube --url https://webmail.example.test/mcp/abeon
@@ -68,6 +76,7 @@ The test suite targets a Debian-style Roundcube 1.6 installation. See [dependenc
 git clone https://github.com/alexandregz/twofactor_gauthenticator.git ../roundcube-2fa
 git -C ../roundcube-2fa checkout --detach b6afa8f44b1fb005a5a5e3e49e468070899b206a
 bash scripts/prepare-2fa.sh ../roundcube-2fa
+bash scripts/prepare-webauthn.sh  # Composer 2 on the build host
 bash install.sh --test
 ```
 

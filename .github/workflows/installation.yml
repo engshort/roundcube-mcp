@@ -24,13 +24,28 @@ jobs:
           ref: b6afa8f44b1fb005a5a5e3e49e468070899b206a
           path: .ci-2fa
           persist-credentials: false
+      - name: Check out the published 2.1.0 updater for the upgrade rehearsal
+        if: matrix.web == 'nginx'
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 4539c213a155b42e7e91f702a53120c4466a2890
+          path: .ci-previous
+          persist-credentials: false
       - name: Prepare disposable host
         run: |
           bash scripts/prepare-2fa.sh .ci-2fa
           sudo apt-get update -qq
           echo 'roundcube-core roundcube/dbconfig-install boolean false' | sudo debconf-set-selections
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            mariadb-server mariadb-client cron minisign php8.3-cli php8.3-fpm php8.3-mysql \
+            dovecot-imapd mariadb-server mariadb-client cron minisign php8.3-cli php8.3-fpm php8.3-mysql \
             php8.3-curl php8.3-mbstring php8.3-xml php8.3-zip roundcube-core roundcube-mysql ${{ matrix.web }}
+      - name: Build WebAuthn runtime
+        run: |
+          bash scripts/prepare-webauthn.sh
+          # The published 2.1 updater lints every PHP file, including conditional polyfills.
+          find plugins/twofactor_gauthenticator/vendor -type f -name '*.php' -print0 |
+            xargs -0 -P 4 -n 50 php8.3 -l > "$RUNNER_TEMP/web-auth-lint"
+          if grep -v 'No syntax errors detected' "$RUNNER_TEMP/web-auth-lint"; then exit 1; fi
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit playwright-core@1.55.0
       - name: Exercise packaged installer and real services
-        run: sudo env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash tests/host.sh ${{ matrix.web }}
+        run: sudo env BROWSER_TEST="$RUNNER_TEMP/browser" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash tests/host.sh ${{ matrix.web }}

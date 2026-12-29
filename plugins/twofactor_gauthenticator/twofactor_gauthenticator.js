@@ -1,169 +1,259 @@
-if (window.rcmail) {
-	rcmail.addEventListener('init', function(evt) {
-
-	  // ripped from PHPGansta/GoogleAuthenticator.php
-		function createSecret(secretLength) {
-			if(!secretLength) secretLength = 16;
-
-			var lookupTable = new Array(
-		            'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', //  7
-		            'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', // 15
-		            'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', // 23
-		            'Y', 'Z', '2', '3', '4', '5', '6', '7' // 31
-		            //'='  // padding char
-		        );
-
-			var secret = '';
-			var random = new Uint8Array(secretLength);
-			var cryptoapi = window.crypto || window.msCrypto; // Support IE11 for now
-			cryptoapi.getRandomValues(random);
-			for (var i = 0; i < secretLength; i++) {
-				secret += lookupTable[random[i]%lookupTable.length];
-			}
-			return secret;
-		}
-
-		// populate all fields
-		function setup2FAfields() {
-			if($('#2FA_secret').get(0).value) return;
-			
-			
-			$('#twofactor_gauthenticator-form :input').each(function(){
-				if($(this).get(0).type == 'password') $(this).get(0).type = 'text';
-			});
-			
-			// secret button
-			$('#2FA_create_secret').prop('id', '2FA_change_secret');
-			$('#2FA_change_secret').get(0).value = rcmail.gettext('hide_secret', 'twofactor_gauthenticator');
-			$('#2FA_change_secret').click(click2FA_change_secret);
-			$('#2FA_change_secret').removeAttr('disabled');		// now we disable all buttons previosly and user needs to "setup_all_fields"
-
-			$('#2FA_activate').prop('checked', true);
-			$('#2FA_show_recovery_codes').get(0).value = rcmail.gettext('hide_recovery_codes', 'twofactor_gauthenticator');
-			$('#2FA_show_recovery_codes').removeAttr('disabled');		// now we disable all buttons previosly and user needs to "setup_all_fields"
-			$('#2FA_qr_code').slideDown();
-			
-			$('#2FA_secret').get(0).value = createSecret();
-			$("[name^='2FA_recovery_codes']").each(function() {
-				$(this).get(0).value = createSecret(10);
-			});
-			
-			// add qr-code before msg_infor
-			var url_qr_code_values = 'otpauth://totp/' +$('#prefs-title').html().split(/ - /)[1]+ '?secret=' +$('#2FA_secret').get(0).value +'&issuer=RoundCube2FA%20'+window.location.hostname;
-			$('table tr:last').before('<tr><td>' +rcmail.gettext('qr_code', 'twofactor_gauthenticator')+ '</td><td><input type="button" class="button mainaction btn btn-primary" id="2FA_change_qr_code" value="' 
-					+rcmail.gettext('hide_qr_code', 'twofactor_gauthenticator')+ '"><div id="2FA_qr_code" style="display: visible; margin-top: 10px;"></div></td></tr>');
-			
-			var qrcode = new QRCode(document.getElementById("2FA_qr_code"), {
-			    text: url_qr_code_values,
-			    width: 200,
-			    height: 200,
-			    colorDark : "#000000",
-			    colorLight : "#ffffff",
-			    correctLevel : QRCode.CorrectLevel.L		// like charts.googleapis.com
-			});
-			
-			$('#2FA_change_qr_code').click(click2FA_change_qr_code);
-			$('#2FA_qr_code').prop('title', '');    // enjoy the silence (qrcode.js uses text to set title)
-
-			// white frame to dark mode, only to img generated
-			$('#2FA_qr_code').children('img').css({
-							'background-color': '#fff',
-							padding: '4px'
-			});
-
-			// disable save button. It needs check code to enabled again
-			$('#2FA_setup_fields').prev().attr('disabled','disabled').attr('title', rcmail.gettext('check_code_to_activate', 'twofactor_gauthenticator'));
-      alert(rcmail.gettext('check_code_to_activate', 'twofactor_gauthenticator'));
-		}
-
-	  $('#2FA_setup_fields').click(function(){
-		  setup2FAfields();
-	  });
-
-	  // to show/hide secret
-	  click2FA_change_secret = function(){
-		  if($('#2FA_secret').get(0).type == 'text') {
-			  $('#2FA_secret').get(0).type = 'password';
-			  $('#2FA_change_secret').get(0).value = rcmail.gettext('show_secret', 'twofactor_gauthenticator');
-		  }
-		  else
-		  {
-			  $('#2FA_secret').get(0).type = 'text';
-			  $('#2FA_change_secret').get(0).value = rcmail.gettext('hide_secret', 'twofactor_gauthenticator');
-		  }
-	  };
-	  $('#2FA_change_secret').click(click2FA_change_secret);
-
-	  // to show/hide recovery_codes
-	  $('#2FA_show_recovery_codes').click(function(){
-
-		  if($("[name^='2FA_recovery_codes']")[0].type == 'text') {
-			  $("[name^='2FA_recovery_codes']").each(function() {
-				  $(this).get(0).type = 'password';
-			  });
-			  $('#2FA_show_recovery_codes').get(0).value = rcmail.gettext('show_recovery_codes', 'twofactor_gauthenticator');
-		  }
-		  else {
-			  $("[name^='2FA_recovery_codes']").each(function() {
-				  $(this).get(0).type = 'text';
-			  });
-			  $('#2FA_show_recovery_codes').get(0).value = rcmail.gettext('hide_recovery_codes', 'twofactor_gauthenticator');
-		  }
-	  });
-
-	  // to show/hide qr_code
-	  click2FA_change_qr_code = function(){
-		  if( $('#2FA_qr_code').is(':visible') ) {
-			  $('#2FA_qr_code').slideUp();
-			  $(this).get(0).value = rcmail.gettext('show_qr_code', 'twofactor_gauthenticator');
-		  }
-		  else {
-			$('#2FA_qr_code').slideDown();
-		  	$(this).get(0).value = rcmail.gettext('hide_qr_code', 'twofactor_gauthenticator');
-		  }
-	  }
-	  $('#2FA_change_qr_code').click(click2FA_change_qr_code);
-
-	  // create secret
-	  $('#2FA_create_secret').click(function(){
-		  $('#2FA_secret').get(0).value = createSecret();
-	  });
-
-		// ajax
-		$('#2FA_check_code').click(function(){
-			$.post('./?_task=settings&_action=plugin.twofactor_gauthenticator-checkcode', {
-                _token: rcmail.env.request_token,
-                code: $('#2FA_code_to_check').val(),
-                secret: $('#2FA_secret').val()
-            }, function(data){
-                    alert(data);
-					if(data == rcmail.gettext('code_ok', 'twofactor_gauthenticator'))
-						$('#2FA_setup_fields').prev().removeAttr('disabled');
-						
-				});
-		});
-
-    // Define Variables
-    var tabtwofactorgauthenticator = $('<li>')
-      .attr('id', 'settingstabplugintwofactor_gauthenticator')
-      .addClass('listitem twofactor_gauthenticator');
-    var button = $('<a>')
-      .attr('href', rcmail.env.comm_path + '&_action=plugin.twofactor_gauthenticator')
-      .html(rcmail.gettext('twofactor_gauthenticator', 'twofactor_gauthenticator'))
-      .attr('role', 'button') 
-      //.attr('onclick', 'return rcmail.command(\'show\', \'plugin.twofactor_gauthenticator\', this, event)') 
-      .attr('tabindex', '0') 
-      .attr('aria-disabled', 'false')
-      .appendTo(tabtwofactorgauthenticator);
-
-    // Button & Register commands
-    rcmail.add_element(tabtwofactorgauthenticator, 'tabs');
-    rcmail.register_command('plugin.twofactor_gauthenticator', function() { rcmail.goto_url('plugin.twofactor_gauthenticator') }, true);
-    rcmail.register_command('plugin.twofactor_gauthenticator-save', function() {
-    	if(!$('#2FA_secret').get(0).value) {
-    		$('#2FA_secret').get(0).value = createSecret();
-    	}
-        rcmail.gui_objects.twofactor_gauthenticatorform.submit();
+/* global rcmail, QRCode */
+'use strict';
+rcmail.addEventListener('init', () => {
+    const root = document.getElementById('rc-security');
+    if (!root) return;
+    const cfg = JSON.parse(root.dataset.auth);
+    root.removeAttribute('data-auth');
+    const t = cfg.texts;
+    const supported = cfg.available && window.isSecureContext && window.PublicKeyCredential
+        && navigator.credentials;
+    const login = cfg.mode === 'login';
+    const pairing = cfg.mode === 'enroll' || cfg.mode === 'verify';
+    const form = root.closest('form');
+    if (form) form.addEventListener('submit', ev => {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        root.querySelector('.rc-primary')?.click();
     }, true);
-  });
-}
+
+    let controller, status, busy = false;
+    function element(tag, label, cls, parent = root) {
+        const node = document.createElement(tag);
+        node.textContent = label;
+        if (cls) node.className = cls;
+        parent.append(node);
+        return node;
+    }
+    function page(title) {
+        controller?.abort();
+        root.replaceChildren();
+        root.classList.remove('rc-manage');
+        const heading = element('h2', title);
+        heading.tabIndex = -1;
+        heading.focus();
+        element('bdi', cfg.account, 'rc-account');
+        if (cfg.client) element('p', t.client + ' ' + cfg.client, 'rc-client');
+        status = element('div', '', 'rc-status');
+        status.setAttribute('role', 'alert');
+    }
+    function action(text, fn, primary = false, parent = root) {
+        const b = element('button', text, primary ? 'btn btn-primary rc-primary' : 'rc-link', parent);
+        b.type = 'button';
+        b.onclick = () => { if (!busy) fn(); };
+        return b;
+    }
+    function cancel() {
+        if (login) run(async () => post('cancel'));
+        else if (pairing) location.assign('./?_task=mail');
+        else location.reload();
+    }
+    function input(label, length, numeric = false) {
+        const box = element('input', '', 'form-control rc-entry');
+        box.type = 'text';
+        box.setAttribute('aria-label', label);
+        box.maxLength = length;
+        box.autocomplete = length === 6 ? 'one-time-code' : 'off';
+        if (numeric) box.inputMode = 'numeric';
+        box.addEventListener('keydown', ev => {
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                root.querySelector('.rc-primary')?.click();
+            }
+        });
+        box.focus();
+        return box;
+    }
+    async function post(op, values = {}, signal) {
+        const response = await fetch(cfg.endpoint, {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
+            body: new URLSearchParams({_token: cfg.token, op, ...values})
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || 'failed');
+        if (data.redirect) location.assign(data.redirect);
+        return data;
+    }
+    async function run(fn) {
+        if (busy) return;
+        busy = true;
+        status.textContent = '';
+        try {
+            await fn();
+        } catch (e) {
+            if (e.message === 'reauth') {
+                verify(() => setTimeout(() => run(fn), 0), false, true);
+            } else if (e.name !== 'AbortError' && e.name !== 'NotAllowedError') {
+                status.textContent = t[e.message] || t.failed;
+            }
+        } finally {
+            busy = false;
+        }
+    }
+
+    // Convert only the binary fields defined by WebAuthn. Older browsers lack toJSON().
+    const decode = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const encode = value => btoa(Array.from(new Uint8Array(value), n => String.fromCharCode(n)).join(''))
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    async function ceremony(create, label, signal) {
+        const op = create ? 'register' : 'assert';
+        const {options} = await post(op + '-start', {}, signal);
+        options.challenge = decode(options.challenge);
+        if (options.user) options.user.id = decode(options.user.id);
+        for (const id of options.allowCredentials || options.excludeCredentials || []) id.id = decode(id.id);
+        const key = await navigator.credentials[create ? 'create' : 'get']({publicKey: options, signal});
+        const response = {};
+        for (const field of ['clientDataJSON','attestationObject','authenticatorData','signature','userHandle']) {
+            if (key.response[field]) response[field] = encode(key.response[field]);
+        }
+        if (create && key.response.getTransports) response.transports = key.response.getTransports();
+        const credential = JSON.stringify({id:key.id, rawId:encode(key.rawId), type:key.type, response,
+            clientExtensionResults:key.getClientExtensionResults()});
+        return post(op + '-finish', {credential, label}, signal);
+    }
+
+    function verify(done, automatic = true, step = false) {
+        const hasKey = supported && cfg.hasKeys;
+        function keyView() {
+            page(t.verify);
+            element('p', t.keyHint);
+            const start = () => {
+                if (controller && !controller.signal.aborted) controller.abort();
+                const current = controller = new AbortController();
+                button.disabled = true;
+                ceremony(false, '', current.signal).then(result => {
+                    if (!result.redirect && !current.signal.aborted) done();
+                }).catch(e => {
+                    if (!current.signal.aborted && e.name !== 'NotAllowedError') status.textContent = t[e.message] || t.failed;
+                }).finally(() => { if (controller === current) button.disabled = false; });
+            };
+            const button = action(t.key, start, true);
+            button.id = 'passkey-login';
+            action(t.useCode, () => codeView(false));
+            action(t.cancel, cancel);
+            if (automatic) start();
+            else button.focus();
+        }
+        function codeView(recovery) {
+            page(t.verify);
+            const hint = recovery ? t.recoveryHint : t.otpHint;
+            element('p', hint);
+            const box = input(hint, recovery ? 10 : 6, !recovery);
+            const submit = () => run(async () => {
+                const code = box.value.trim();
+                if (code.length !== box.maxLength) throw new Error('invalid');
+                box.value = '';
+                const result = await post(recovery ? 'recovery' : 'totp', {code});
+                if (!result.redirect) done();
+            });
+            action(t.confirm, submit, true);
+            if (recovery) {
+                action(t.back, () => codeView(false));
+            } else {
+                box.addEventListener('input', () => {
+                    box.value = box.value.replace(/\D/g, '');
+                    if (box.value.length === 6) submit();
+                });
+                box.addEventListener('paste', ev => {
+                    const value = ev.clipboardData.getData('text').replace(/\s/g, '');
+                    if (/^\d{6}$/.test(value)) {
+                        ev.preventDefault();
+                        box.value = value;
+                        submit();
+                    }
+                });
+                if (hasKey) action(t.useKey, keyView);
+                if (login && !step && cfg.remaining) action(t.useRecovery, () => codeView(true));
+            }
+            action(t.cancel, cancel);
+        }
+        if (hasKey) keyView();
+        else codeView(false);
+    }
+
+    function finish() { location.reload(); }
+    function showCodes(codes, offer) {
+        page(t.codes);
+        element('p', t.saveCodes);
+        for (const code of codes) element('code', code);
+        if (offer && supported) action(t.add, () => edit(null, true), true);
+        action(t.continue, finish, !(offer && supported));
+    }
+    function setup() {
+        if (cfg.active && !window.confirm(t.replaceHint)) return;
+        run(async () => {
+            const {secret} = await post('setup');
+            page(t.start);
+            element('p', t.setupHint);
+            const qr = element('div', '', 'rc-qr');
+            new QRCode(qr, {width:180, height:180,
+                text:'otpauth://totp/' + encodeURIComponent(location.hostname + ':' + cfg.account) +
+                    '?secret=' + secret + '&issuer=' + encodeURIComponent(location.hostname)});
+            element('code', secret);
+            element('p', t.otpHint);
+            const box = input(t.otpHint, 6, true);
+            action(t.confirm, () => run(async () => {
+                const result = await post('activate', {code:box.value});
+                showCodes(result.codes, true);
+            }), true);
+            action(t.cancel, cancel);
+        });
+    }
+    function edit(key, enrolled = false) {
+        page(key ? t.rename : t.add);
+        const name = input(t.name, 80);
+        name.placeholder = t.name;
+        name.value = key ? key.label : '';
+        action(key ? t.rename : t.add, () => {
+            const label = name.value.trim();
+            if (!label) return name.focus();
+            run(async () => {
+                if (key) await post('rename', {id:key.id, label});
+                else await ceremony(true, label, new AbortController().signal);
+                finish();
+            });
+        }, true);
+        action(t.cancel, enrolled ? finish : settings);
+    }
+    function settings() {
+        page(t.security);
+        if (!cfg.active) {
+            element('p', t.required);
+            action(t.start, setup, true);
+            if (pairing) action(t.cancel, cancel);
+            return;
+        }
+        root.classList.add('rc-manage');
+        element('p', t.active, 'rc-active');
+        element('h3', t.passkeys);
+        element('p', supported ? t.keyHint : t.unavailable);
+        for (const key of cfg.keys) {
+            const row = element('div', '', 'rc-key');
+            element('bdi', key.label, '', row);
+            const date = n => new Date(n * 1000).toLocaleDateString();
+            element('small', t.created + ' ' + date(key.created) +
+                (key.last ? ' · ' + t.last + ' ' + date(key.last) : ''), '', row);
+            action(t.rename, () => edit(key), false, row);
+            action(t.remove, () => {
+                if (window.confirm(t.remove + ' ' + key.label + '?')) run(async () => {
+                    await post('remove', {id:key.id});
+                    finish();
+                });
+            }, false, row);
+        }
+        if (supported) action(t.add, () => edit(null));
+        element('h3', 'Authenticator');
+        action(t.replace, setup);
+        element('h3', t.codes);
+        element('p', t.remaining + ' ' + cfg.remaining);
+        action(t.regenerate, () => {
+            if (window.confirm(t.regenerate + '?')) run(async () => showCodes((await post('regenerate')).codes, false));
+        });
+        if (cfg.agents) element('a', t.agents, 'rc-link').href = cfg.agents;
+        action(t.disable, () => {
+            if (window.confirm(t.disableHint)) run(() => post('disable'));
+        }).classList.add('rc-danger');
+    }
+    if (login || cfg.mode === 'verify') verify(finish);
+    else settings();
+});

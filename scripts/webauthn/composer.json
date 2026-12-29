@@ -1,0 +1,13 @@
+{
+    "name": "engshort/roundcube-webauthn",
+    "description": "Build-only dependency set for the Roundcube second factor",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2",
+        "web-auth/webauthn-lib": "5.4.0"
+    },
+    "config": {
+        "platform": {"php": "8.2.0"},
+        "allow-plugins": false
+    }
+}
