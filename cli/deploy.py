@@ -120,7 +120,7 @@ def prepare_adoption(tree, args):
             h.run(['php', '-l', local])
             return {h.CONF/local.name: local.read_bytes()}
     else:
-        known = disk.read(tree/'cli/baseline.json')
+        known = {name:sha for sha,name in disk.read(tree/'cli/baseline.json').items()}
         require(current == known or all(disk.digest(tree/'plugins'/k) == v for k,v in current.items()),
                 'Unknown local changes. Review files and supply a private --adopt manifest.', 4)
     return {}
